@@ -337,6 +337,7 @@ static void r20d_checkDoor()
 {
     if (!KyfFlagChk(pG, KYF_R20D_TO_R206_DOOR)) {
         SceAtExecute(0x10);
+        KyfFlagOn(pG, KYF_R20D_TO_R206_DOOR);   // PS2
     } else {
         ScfFlagOn(pG, SCF_R20D_END_OF_ASHLEY_PLAY);
         PlSelect(0);

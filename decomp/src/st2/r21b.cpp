@@ -110,6 +110,7 @@ void R21bInit()
     PlRegistMotion(0, 0, 0, 0, 0, 0, 0, 0, ROOM_ARC_PTR(pG->pRoom, 0x2A), ROOM_ARC_PTR(pG->pRoom, 0x2B),
                    ROOM_ARC_PTR(pG->pRoom, 0x2C), ROOM_ARC_PTR(pG->pRoom, 0x2D));
     r21b_work->sat = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &pos, &pos, 7);
+    ScfFlagOn(pG, SCF_R21A_R21B_IN);   // PS2: r21a's roof falls after this room
 }
 
 // Per frame: the start switch hit by anything but a knife / grenade weapon type (0xD/0xE/0x12/0x13)

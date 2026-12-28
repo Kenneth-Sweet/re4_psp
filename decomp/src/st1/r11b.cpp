@@ -63,6 +63,7 @@ static void r11b_ThunderFlagOn();
 static void r11b_ThunderFlagOff();
 static void r11b_ThunderMove();
 void EmSetChange();
+static void r11b_reinforce();
 static void r11b_EmEvent_exit();
 static void r11b_EmEvent();
 static void R11b_Event();
@@ -88,6 +89,7 @@ void R11bInit()
     }
     R11bWork*& wp = r11b_work;   // the store's `lis` sits before the SceExec call (r30)
     SceExec(0x12, (TaskFunc) r11b_bort_pos_chk, 0, 0, SCE_PRIO_DEF_2, 0);
+    SceExec(0x12, (TaskFunc) r11b_reinforce, 0, 0, SCE_PRIO_DEF_2, 0);
     ScfFlagOn(pG, SCF_R11B_END_SALAMANDER);
     // COMPILER-DIFF: candidate (sched1 issue-slot filler): the codeless asm depends on the flags
     // store (output dependence) and is issued in the idle cycle between it and the next pG reload,
@@ -145,6 +147,7 @@ void R11bInit()
     }
     if (pG->room_id_prev == 0x11A) {
         RsfSet(G_ROOM_ID, 1);
+        RsfSet(G_ROOM_ID, 6);
         EmSetChange();
     }
     if (RsfCheck(G_ROOM_ID, 1) == 0) {
@@ -303,6 +306,23 @@ void EmSetChange()
     l->pos[2] = -2932;
 }
 
+// PS2: after the ambush, with Leon in area flag 66, one more enemy each time fewer than two are alive (the GameCube sets both at once).
+static void r11b_reinforce()
+{
+    for (;; SceSleep(1)) {
+        if (RsfCheck(G_ROOM_ID, 6) && !RsfCheck(G_ROOM_ID, 5) && RmfFlagChk(pG, 66) && SceCountEmAlive(0x22, 0x22) < 2) {
+            if (!RsfCheck(G_ROOM_ID, 3)) {
+                RsfSet(G_ROOM_ID, 3);
+                r11b_work->em[7] = EmSetFromList2(0x3E, 1);
+            } else {
+                RsfSet(G_ROOM_ID, 4);
+                RsfSet(G_ROOM_ID, 5);
+                r11b_work->em[8] = EmSetFromList2(0x3F, 1);
+            }
+        }
+    }
+}
+
 // End of the ambush cutscene: swap the seven event Ganados for the four repositioned list entries,
 // drop the effect, camera back, SceEventEnd.
 static void r11b_EmEvent_exit()
@@ -317,8 +337,7 @@ static void r11b_EmEvent_exit()
     EmMgr.destroy(r11b_work->em[6]);
     r11b_work->em[0] = EmSetFromList2(0x40, 1);
     r11b_work->em[1] = EmSetFromList2(0x41, 1);
-    r11b_work->em[7] = EmSetFromList2(0x3E, 1);
-    r11b_work->em[8] = EmSetFromList2(0x3F, 1);
+    RsfSet(G_ROOM_ID, 6);   // PS2: the other two come later (r11b_reinforce)
     EffectEspDelete(1, ESP_CORE_KIND_ROOM00, 0, 0);
     EffectEspgenDelete(1, ESP_CORE_KIND_ROOM00, 0);
     EffectEfmDelete(1, ESP_CORE_KIND_ROOM00, 0);

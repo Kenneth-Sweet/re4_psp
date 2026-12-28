@@ -271,13 +271,15 @@ void R30fInit()
             r30f_work->lift->Motion.pAttachCam = (ATTACH_CAMERA*) MEM_ALLOC(0x98, 1, 0xd);
         }
     }
-    r30f_work->sat1 = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 0x2A), 0, (Vec*) &vecZero, (Vec*) &vecZero, 2);
+    // the pieces' numbers are the PS2 file's (st3_1.rel 0x8718, 0xc47c, 0xc4f8, 0xc550): 4, 3, 7, 6; the GameCube's were 2 to 5
+    r30f_work->sat1 = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 0x2A), 0, (Vec*) &vecZero, (Vec*) &vecZero, 4);
 }
 
-// Enemy `no` of the list (entry 0x78 + no); a full room (more than 9 alive) only takes the forced ones.
+// Enemy `no` of the list (entry 0x78 + no); a full room only takes the forced ones. The number of enemies, their frames and
+// the trucks' life in this file are the PS2's (st3_1.rel, r30f and its second half r334), which are easier than the GameCube's.
 cEm* setem(u8 no, int force)
 {
-    if ((u32) SceCountEmAlive(0x10, 0x20) <= 9 || force == 0) {
+    if ((u32) SceCountEmAlive(0x10, 0x20) <= 5 || force == 0) {
         r30f_work->em[no].setEm(no + 0x78, 6, 0, 1, 1);
     }
     return r30f_work->em[no].getPtr();
@@ -298,25 +300,27 @@ void R30fMain()
     }
     if (r30f_work->bull->r_no_0 != 5 && (u32) r30f_work->bull->getMoveFrameRtn() % 30 == 0) {
         u32 i;
-        u32 j;
 
-        for (j = 0; j < 90; j++) {
-            for (i = 0; i < 90; i++) {
-                if (r30f_work->em[i].isActive() == 1 && r30f_work->em[i].getPtr()->l_pl > 4000.0f) {
-                    Vec p;
+        for (i = 0; i < 90; i++) {
+            if (r30f_work->em[i].isActive() == 1 && r30f_work->em[i].getPtr()->l_pl > 4000.0f) {
+                Vec p;
 
-                    if (pSUB) {
-                        p = pSUB->pos;
-                    } else {
-                        p = pPL->pos;
-                    }
-                    p.x += fRand1_1() * 3000.0f;
-                    p.z += fRand1_1() * 3000.0f;
-                    r30f_work->em[i].setGoto(&p, 0xC);
+                if (pSUB) {
+                    p = pSUB->pos;
+                } else {
+                    p = pPL->pos;
                 }
-                if (r30f_work->em[i].isAlive() == 1 && r30f_work->em[i].ckResetEnable() != 0) {
-                    r30f_work->em[i].destroy();
+                if (RmfFlagChk(pG, RMF_GO_BACK_TRG)) {   // a truck attacks: they run back, out of the line of fire (PS2)
+                    p.x = -20327.0f;
+                    p.y = -40500.0f;
+                    p.z = 32426.0f;
                 }
+                p.x += fRand1_1() * 3000.0f;
+                p.z += fRand1_1() * 3000.0f;
+                r30f_work->em[i].setGoto(&p, 0xC);
+            }
+            if (r30f_work->em[i].isAlive() == 1 && r30f_work->em[i].ckResetEnable() != 0) {
+                r30f_work->em[i].destroy();
             }
         }
     }
@@ -350,20 +354,20 @@ void R30fMain()
     if (r30f_work->bull->r_no_0 == 4 && r30f_work->bull->getMoveFrameRtn() == 0x63) {
         setem(0xB, 1);
         setem(0xC, 1);
-        setem(0xD, 1);
     }
     if (r30f_work->bull->r_no_0 == 4 && r30f_work->bull->getMoveFrameRtn() == 0x6E) {
         setem(0xE, 1);
         setem(0x3F, 1);
-        setem(0x3D, 1);
     }
     if (r30f_work->bull->r_no_0 == 4 && r30f_work->bull->getMoveFrameRtn() == 0xEF) {
         setem(0x15, 0);
         r30f_work->em[0x15].setFlag(1);
     }
     if (r30f_work->bull->r_no_0 == 4 && r30f_work->bull->getMoveFrameRtn() == 0xF8) {
-        setem(0xF, 0);
-        r30f_work->em[0xF].setFlag(1);
+        if ((u32) SceCountEmAlive(0x10, 0x20) <= 6) {
+            setem(0xF, 0);
+            r30f_work->em[0xF].setFlag(1);
+        }
         AreaSet(2);
     }
     if (r30f_work->bull->r_no_0 == 4 && r30f_work->bull->getMoveFrameRtn() == 0x1FE) {
@@ -393,7 +397,6 @@ void R30fMain()
         r30f_work->em[8].setFlag(1);
     }
     if (r30f_work->bull->r_no_0 == 4 && r30f_work->bull->getMoveFrameRtn() == 0x4B0) {
-        setem(0x2F, 1);
         setem(0x3E, 1);
         setem(0x3A, 1);
         AreaSet(2);
@@ -528,7 +531,7 @@ void R30fMain()
         AreaSet(7);
     }
     if (pG->Game_level > 8) {
-        if (r30f_work->bull->r_no_0 == 9 && r30f_work->bull->getMoveFrameToLift() == 0x46) {
+        if (r30f_work->bull->r_no_0 == 9 && r30f_work->bull->getMoveFrameToLift() == 0x50) {
             r30f_work->em[0x2B].setFlag(1);
         }
     }
@@ -662,6 +665,8 @@ static void track_destroy()
 // 80 frames later Leon takes the guard hit (PlSetDamage type 9): the truck's ramming.
 static void pl_gurd()
 {
+    KeyStop(0xEFCF0000);
+    SpfFlagOn(pG, SPF_ACTBTN);
     SceSleep(0x50);
     PlSetDamage(PL_DM_AUTO_SML, 0, 0);
 }
@@ -715,11 +720,21 @@ static void track_move()
     r30f_work->truckLife = 0x1F4;
     if (pG->Game_level > 8) {
         r30f_work->truckLife += r30f_work->truckLife;
+        if (r30f_work->truckNo == 2) {
+            r30f_work->truckLife = 900;
+        }
+    }
+    if (r30f_work->truckNo != 2 && !RmfFlagChk(pG, RMF_GO_BACK_SET)) {
+        RmfFlagOn(pG, RMF_GO_BACK_SET);
+        RmfFlagOn(pG, RMF_GO_BACK_TRG);
     }
     t = 0;
     hitT = 0;
     for (;;) {
         SceDebugDisp("HP[%d]", r30f_work->truckLife);
+        if (r30f_work->truckLife <= 0) {
+            RmfFlagOff(pG, RMF_GO_BACK_TRG);
+        }
         if (r30f_work->truckNo != 2 && t < frames) {
             r30f_work->hit[0]->hp = 0;
             r30f_work->hit[1]->hp = 0;
@@ -798,6 +813,7 @@ static void track_move()
                 }
             } else {
                 KeyStop(0xEFCF0000);
+                SpfFlagOn(pG, SPF_ACTBTN);
                 if (r30f_work->truckNo == 0) {
                     CamCtrl.CutCall(8);
                 }
@@ -1259,11 +1275,11 @@ void AreaSet(u32 no)
         break;
     case 4:
         setArea3();
-        r30f_work->sat3 = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 0x2A), 0, (Vec*) &vecZero, (Vec*) &vecZero, 4);
+        r30f_work->sat3 = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 0x2A), 0, (Vec*) &vecZero, (Vec*) &vecZero, 7);
         break;
     case 5:
         SatMgr.destroy(r30f_work->sat2);
-        r30f_work->sat4 = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 0x2A), 0, (Vec*) &vecZero, (Vec*) &vecZero, 5);
+        r30f_work->sat4 = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 0x2A), 0, (Vec*) &vecZero, (Vec*) &vecZero, 6);
         break;
     case 6:
         setArea4();
@@ -1406,10 +1422,6 @@ static void em_set()
     if (e) {
         e->setNoSuspend(1);
     }
-    e = setem(0x54, 1);
-    if (e) {
-        e->setNoSuspend(1);
-    }
     e = setem(0x55, 1);
     if (e) {
         e->setNoSuspend(1);
@@ -1444,7 +1456,6 @@ static void em_set()
     }
     r30f_work->em[0x50].setNoSuspend(0);
     r30f_work->em[0x51].setNoSuspend(0);
-    r30f_work->em[0x54].setNoSuspend(0);
     r30f_work->em[0x55].setNoSuspend(0);
     r30f_work->em[0x12].setNoSuspend(0);
     r30f_work->em[0x13].setNoSuspend(0);
@@ -1675,7 +1686,7 @@ void setLiftMoveAdd(Vec* add)
 // Area 0xF: the Ganados of the lift yard.
 static void em_set2()
 {
-    if (pG->Game_level > 5) {
+    if (pG->Game_level > 6) {
         setem(0x1A, 1);
     }
     if (pG->Game_level > 4) {
@@ -1688,13 +1699,7 @@ static void em_set2()
     setem(0x1F, 1);
     setem(0x25, 1);
     SceSleep(1);
-    setem(0x26, 1);
-    setem(0x31, 1);
-    SceSleep(1);
     setem(0x32, 1);
-    if (pG->Game_level > 6) {
-        setem(0x45, 1);
-    }
     r30f_work->em[0x32].setGoto(&pPL->pos, 6);
     RmfFlagOn(pG, RMF_LIFT_EMSET_START);
 }

@@ -35,11 +35,14 @@
 // bowgun and rocket launcher Ganados), the rock wall, the shelf and the continue point (the rock that
 // slides open).
 
+#include "room_lamp.h"
+
 struct R301Work {
     TexRenderMng* tex;   // 0x000
     cSceObj rock;        // 0x004  continue point rock
     u32 espKind;         // 0x0FC  effect kind of the rock slide dust
     u32 sndId;           // 0x100  SndCall handle of the slide sound
+    cEmHit* lamp;        // PS2 only
 };
 
 
@@ -105,11 +108,13 @@ void R301Init()
     EspDataLoad((u32) ROOM_ARC_PTR(pG->pRoom, 0x21), EFF_OBM34, 0);
     r301_initContinuePoint();
     SceExec(0x12, (TaskFunc) r301_checkBgm, 0, 0, 2, 0);
+    r301_work->lamp = roomLampInit();
 }
 
-// Per-frame room main: nothing.
+// Per-frame room main: the lamp.
 void R301Main()
 {
+    roomLampMove(r301_work->lamp);
 }
 
 // Battle music while enemies are alive and the player has been found.

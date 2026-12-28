@@ -56,6 +56,7 @@ void Evt_R405S00_Func(Event* e, u32);
 static void em_set();
 cEm* R405_EmSetEvent(EM_LIST* d);
 static void em_set3();
+static void r405_firstGone();
 static void r405_StrCheck();
 
 // Room exit hook: BGM table 0x405 set 3 for the next room.
@@ -95,6 +96,9 @@ void R405Init()
         SceAtDataSet_exec(10, SCE_LEVEL10, 0, (TaskFunc) r405_continue, 0, 1);
     }
 #endif
+    if (RsfCheck(G_ROOM_ID, 4) == 0) {
+        SceAtDataSet_exec(11, SCE_LEVEL10, 0, (TaskFunc) r405_firstGone, 0, 1);
+    }
     if (RsfCheck(G_ROOM_ID, 0) == 0) {
         SceExec(0x12, (TaskFunc) R405ExecEventS00, 0, 0, SCE_PRIO_DEF_2, 0);
         EvtMgr.EvtReadAram("event/evd/r405s00.evd", (u8) GetEmIdFromList(0), 0, 0, 0);
@@ -227,6 +231,26 @@ void Evt_R405S00_Func(Event* e, u32)
                     }
                 }
             }
+        }
+    }
+}
+
+// PS2: area 11, once: the five enemies of the start go (each time when coming back from r406).
+static void r405_firstGone()
+{
+    int i;
+
+    if (pG->room_id_prev != 0x406) {
+        if (RsfCheck(G_ROOM_ID, 4)) {
+            return;
+        }
+        RsfSet(G_ROOM_ID, 4);
+    }
+    for (i = 0; i < 5; i++) {
+        cEm* em = GetEmPtrFromList(i);
+
+        if (em) {
+            EmMgr.destroy(em);
         }
     }
 }

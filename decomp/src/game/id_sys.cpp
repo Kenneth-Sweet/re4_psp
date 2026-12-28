@@ -535,6 +535,12 @@ void IDSystem::move()
     m_scrn_mat[0][3] = v.x;
     m_scrn_mat[1][3] = v.y;
     m_scrn_mat[2][3] = v.z;
+#ifdef __psp__
+    // PSP port: 4 times as large and as far, the same picture. The port's near plane (gx/ge_state.inl near_plane_min 400)
+    // cut away every 2D picture under a camera wider than 62 degrees (r30f's death, 2026-12-28)
+    m_scrn_mat[0][0] = m_scrn_mat[1][1] = m_scrn_mat[2][2] = 4.0f;
+    m_scrn_mat[2][3] *= 4.0f;
+#endif
 
     for (lv = 0; lv <= m_levelMax; lv++) {
         ID_UNIT* u = m_IdUnit;

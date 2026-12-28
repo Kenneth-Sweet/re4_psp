@@ -122,9 +122,16 @@ void R204Init()
     if (r204_work->sw != 0 && r204_work->barred[0] != 0) {
         r204_work->sw->setBarred(r204_work->barred[0]);
         r204_work->sw->setBarred2nd(r204_work->barred[1]);
-        r204_work->sw->setClosed();
-        r204_work->barred[0]->setClosed();
-        r204_work->barred[1]->setClosed();
+        r204_work->sw->setOpenOnly();
+        if (RsfCheck(G_ROOM_ID, 9)) {   // PS2: the lever stays pulled
+            r204_work->sw->setOpened();
+            r204_work->barred[0]->setOpened();
+            r204_work->barred[1]->setOpened();
+        } else {
+            r204_work->sw->setClosed();
+            r204_work->barred[0]->setClosed();
+            r204_work->barred[1]->setClosed();
+        }
     }
     {
         Mtx m;
@@ -164,6 +171,9 @@ void R204Init()
             r204_work->str = SndStrReq(1, 0x32, 0x80000003, 0, 0, 0.0f);
             SceExec(0x12, (TaskFunc) r204_checkEmDead, 0, 0, SCE_PRIO_DEF_2, 0);
             for (i = 0; i <= 10; i++) {
+                if (i == 5 || i == 9) {   // PS2: nine, not eleven
+                    continue;
+                }
                 r204_work->em[i].setEm(0x4A + i, 3, 0, 1, 1);
                 if (r204_work->em[i].isAlive() == 1) {
                     Vec ofs = {0.0f, 10.0f, 179.0f};
@@ -1087,4 +1097,5 @@ static void door_move()
     SpfFlagOff(pG, SPF_KEY);
     SceEventEnd(0);
     pPL->setNoSuspend(0);
+    RsfSet(G_ROOM_ID, 9);
 }

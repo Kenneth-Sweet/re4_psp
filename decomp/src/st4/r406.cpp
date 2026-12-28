@@ -11,6 +11,7 @@
 #include "obj.h"
 #include "em.h"
 #include "emhit.h"
+#include "em_set.h"
 #include "em_wrap.h"
 #include "etc_model.h"
 #include "player.h"
@@ -27,9 +28,12 @@
 // the Ganado waves keyed to the item, areas 2 / 3 / 8 and the alert areas 0xB / 0xC (counting the dead
 // of the list), the rock wall only the mine explosives break, the water render target and a shelf.
 
+#include "room_lamp.h"
+
 struct R406Work {
     TexRenderMng* tex;   // 0x00
     cSceObj shelf;       // 0x04
+    cEmHit* lamp;        // PS2 only
 };
 
 
@@ -70,6 +74,8 @@ static void r406_checkEmSet1();
 static void r406_checkEmSet2();
 static void r406_checkEmSet3();
 static void r406_checkEmSet4();
+static void r406_setEm47();
+static void r406_setEm52();
 void setTexRender();
 
 // Room init (the mine, Assignment Ada): the water render target; Ada's (pl_type 2) or Leon's room
@@ -129,11 +135,15 @@ void R406Init()
         r406_work->shelf.setEndPos();
         SceSetItemEvent(6, 0x82, 4, 5, r406_openShelf, r406_openedShelf, 0, 0);
     }
+    SceExec(0x12, (TaskFunc) r406_setEm47, 0, 0, SCE_PRIO_DEF_2, 0);
+    SceAtDataSet_exec(14, SCE_LEVEL10, 0, (TaskFunc) r406_setEm52, 0, 1);
+    r406_work->lamp = roomLampInit();
 }
 
-// Per-frame room main: nothing.
+// Per-frame room main: the lamp.
 void R406Main()
 {
+    roomLampMove(r406_work->lamp);
 }
 
 // Shelf 0 (chest 0x2E, parts lid up +Z) opens (mode 1: snap).
@@ -199,6 +209,41 @@ static void r406_checkRockWall()
             SceSleep(1);
         }
     }
+}
+
+// PS2: its enemy list has 47, 48, 52 and 53 off at the start. The first two come once area flag 0 is set and at most eight are alive.
+static void r406_setEm47()
+{
+    int i = 0;
+
+    while (i < 2) {
+        if (RmfFlagChk(pG, 0) && SceCountEmAlive(0x10, 0x20) <= 8) {
+            setEm(47 + i, -1, 1, 1, 1);
+            i++;
+        }
+        SceSleep(1);
+    }
+}
+
+// PS2: area 14, once a visit: the living ones of the first part go, 52 and 53 come.
+static void r406_setEm52()
+{
+    static const u8 gone[5] = {40, 41, 42, 58, 59};
+    int i;
+
+    if (RmfFlagChk(pG, 1)) {
+        return;
+    }
+    RmfFlagOn(pG, 1);
+    for (i = 0; i < 5; i++) {
+        cEm* em = GetEmPtrFromList(gone[i]);
+
+        if (em && (em->be_flag & 0x201) == 1) {
+            EmMgr.destroy(em);
+        }
+    }
+    setEm(52, -1, 1, 1, 1);
+    setEm(53, -1, 1, 1, 1);
 }
 
 // Area 0xB: Ganado 0x35 notices the player.
