@@ -80,7 +80,6 @@ void EffSetFinalCol(u8 r, u8 g, u8 b, u8 a);
 int GetAreaState(int no);
 void SetAreaState(int no, int on);
 int EffGetAreaState(int no);
-void EffSetToolState(int state);
 u8 EffGetToolState();
 void EffClearToolState();
 void EffSetToolStateCallBack(int no, void (*on)(), void (*off)());
@@ -1080,13 +1079,7 @@ void EffSetAreaState(int no, int flg)
     SetAreaState(no, flg);
 }
 
-// ORs `state` into the frame's tool state bits (esp11 light effects publish theirs each frame).
-void EffSetToolState(int state)
-{
-    g_pEspSys->ToolState |= state;
-}
-
-// The tool state bits accumulated this frame (rooms read them: 1 / 2 = thunder flash phases).
+// The tool state bits accumulated this frame (rooms read them: 1 / 2 = thunder flash phases; nothing sets them on the PS2 either).
 u8 EffGetToolState()
 {
     return g_pEspSys->ToolState;

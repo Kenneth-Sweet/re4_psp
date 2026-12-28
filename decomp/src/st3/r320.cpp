@@ -326,6 +326,7 @@ void R320Init()
     Vec zeroVec = {0.0f, 0.0f, 0.0f};
     Vec pos;
     Vec rot;
+    // the pieces' numbers are the PS2 file's (st3_3.rel 0x6874 to 0x6c70)
     r320_work->sat[0] = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &zeroVec, &zeroVec, 1);
     pos.x = 70135.0f;
     pos.y = 12213.0f;
@@ -333,22 +334,22 @@ void R320Init()
     rot.x = 0.0f;
     rot.y = 4.3228312f;
     rot.z = 0.0f;
-    r320_work->sat[1] = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &pos, &rot, 2);
+    r320_work->sat[1] = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &pos, &rot, 3);
     pos.x = 43415.0f;
     pos.y = 9404.0f;
     pos.z = -14004.0f;
     rot.x = 0.0f;
     rot.y = -0.21746802f;
     rot.z = 0.0f;
-    r320_work->sat[2] = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &pos, &rot, 2);
+    r320_work->sat[2] = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &pos, &rot, 3);
     pos.x = 33202.0f;
     pos.y = 10325.0f;
     pos.z = 1747.0f;
     rot.x = 0.0f;
     rot.y = 2.2174408f;
     rot.z = 0.0f;
-    r320_work->sat[3] = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &pos, &rot, 2);
-    r320_work->sat[4] = EatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &zeroVec, &zeroVec, 3);
+    r320_work->sat[3] = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &pos, &rot, 3);
+    r320_work->sat[4] = EatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &zeroVec, &zeroVec, 2);
     r320_work->sat[8] = EatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &zeroVec, &zeroVec, 5);
     r320_work->sat[9] = EatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &zeroVec, &zeroVec, 6);
     r320_work->sat[10] = EatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &zeroVec, &zeroVec, 7);

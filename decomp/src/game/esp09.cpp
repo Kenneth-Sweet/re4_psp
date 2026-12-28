@@ -16,7 +16,7 @@ typedef struct tagESP09_WK {
     s8 maxPoints;         // 0x00 number of trail points (2..6)
     u8 flg;     // 0x01 bit0: screen space, bit1: record a point every other frame (gen->Work8[1])
     u8 pad_2[10];
-    u8 Hide_flg;    // 0x0C set by the Z-buffer test (screen space trail)
+    u8 Hide_flg;    // 0x0C set by Esp09_HideCheck (screen space trail)
     u8 nPos;       // 0x0D ring buffer index of the newest point
     s16 Width;    // 0x0E line width
     Vec Pos[6];   // 0x10 position history (screen space: z = distance to the camera)
@@ -93,7 +93,7 @@ void Esp09_ClearPrevPos(cEsp09* pEsp)
 // Base update, then Rno0 0 (first frame) fills the history with the current position, Rno0 1
 // advances the ring index (every frame or every other with flg bit1; m_Type != 0 uses only 3
 // slots) and stores the current world (or screen, flg bit0) position. Recomputes the line width
-// for untextured trails and queues Esp09_HideCheck after the render.
+// for untextured trails and runs Esp09_HideCheck.
 void cEsp09::move()
 {
     ESP09_WK* w = &m_Free;
@@ -151,7 +151,7 @@ void cEsp09::move()
         }
     }
     if (m_Be_flg & 1) {
-        EspAddOtAfterRender(this, Esp09_HideCheck);
+        Esp09_HideCheck(this);
     }
 }
 
@@ -370,51 +370,25 @@ f32 GetVecLen(Vec* a, Vec* b)
     return PSVECMag(&d);
 }
 
-// Z-buffer test at the projected position: a hidden trail is cleared when it reappears.
+// PS2 (0x28bc00): a trail behind the room's collision or outside the picture is not drawn, and starts anew when it
+// reappears.
 void Esp09_HideCheck(cEsp* esp0)
 {
-    static f32 Zscale = 1.0f;
-    static f32 Zoffset = 1.0f;
-    static s32 Zs_bias = -5000;
-    static s32 Zs_bias_2 = 0;  // unreferenced 4-byte .sdata word after Zs_bias (name unknown)
     cEsp09* esp = (cEsp09*)esp0;
     ESP09_WK* w = &esp->m_Free;
+    CAMERA* cam = &pG->Camera;
+    Vec wld;
     Vec v;
     Vec s;
-    Mtx m;
-    u32 z;
-    s32 zi;
-    f32 nz;
-    f32 inv;
-    f32 m22;
-    f32 m23;
-    f32 zv;
     u8 old = w->Hide_flg;
 
-    PSMTXConcat(pG->Camera.v_mat, esp->parent->mat, m);
-    PSMTXMultVec(m, &esp->m_Pos, &v);
-    PSMTX44MultVec(pG->Camera.ProjMat, &v, &s);
+    PSMTXMultVec(esp->parent->mat, &esp->m_Pos, &wld);
+    PSMTXMultVec(cam->v_mat, &wld, &v);
+    PSMTX44MultVec(cam->ProjMat, &v, &s);
     s.x = (s.x * 0.5f + 0.5f) * Screen.width;
     s.y = (-s.y * 0.5f + 0.5f) * Screen.height;
-    nz = v.z + 150.0f;
-    inv = 1.0f / (ZFAR - ZNEAR);
-    m22 = -(ZNEAR) * inv;
-    m23 = -(ZFAR * ZNEAR) * inv;
-    zv = (1.0f / -nz) * ((m23 + m22 * nz) * Zscale) + Zoffset;
-    v.z = nz;
-    zi = (u32)(zv * 16777215.0f);
-    if (s.x >= 0.0f && s.x <= 639.0f && s.y >= 0.0f && s.y <= 527.0f) {
-        GXPixModeSync();
-        GXDrawDone();
-        GXPeekZ((u16)s.x, (u16)s.y, &z);
-        if (zi > (s32)(z - Zs_bias)) {
-            w->Hide_flg = 1;
-        } else {
-            w->Hide_flg = 0;
-        }
-    } else {
-        w->Hide_flg = 1;
-    }
+    w->Hide_flg = !(s.x >= 0.0f && s.x <= 639.0f && s.y >= 0.0f && s.y <= 527.0f) ||
+                  SatMgr.lineBlocked(&cam->param.Campos, &wld, 0x80, 0xFFFFFF);
     if (w->Hide_flg == 0 && old == 1) {
         Esp09_ClearPrevPos(esp);
     }

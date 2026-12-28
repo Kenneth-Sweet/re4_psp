@@ -1,5 +1,5 @@
 // game/esp0e.cpp: effect id 0x0E, a lens-flare style glow drawn as a screen sprite at its projected
-// world position, faded by facing, distance and a Z-buffer visibility test.
+// world position, faded by facing, and distance.
 
 #include "atari.h"
 #include "global.h"
@@ -29,7 +29,7 @@ typedef struct tagESP0E_WK {
 } ESP0E_WK;
 
 // Screen-space glow (lens flare style): the sprite is drawn in screen mode at the projected
-// position, faded by distance from the screen centre, the facing direction and a Z-buffer test.
+// position, faded by distance from the screen centre, and the facing direction; as on the PS2 (0x28d2d8) hidden by the depth test, 500 mm behind the lamp.
 class cEsp0e : public cEsp {
 public:
     ESP0E_WK m_Free;  // 0xF8
@@ -40,7 +40,6 @@ public:
 
 static f32 GetDistAlpha(cEsp0e* esp);
 static f32 GetDirAlpha(cEsp0e* esp, Vec* dir);
-void Esp0e_HideCheck(cEsp* esp);
 
 // EspCreateTbl[0x0E] factory.
 cEsp* Esp0e_Create()
@@ -50,8 +49,7 @@ cEsp* Esp0e_Create()
 
 // Base update and animation, then computes wld_pos and the facing direction from the parent
 // parts, projects to screen (scr), and evaluates `alpha` = centre falloff x direction x distance
-// x visibility (0 when behind the camera). A camera cut (Status_flg[2] 0x10000000) blanks the
-// visibility for 2 frames. Queues Esp0e_HideCheck after the render.
+// x visibility (0 when behind the camera).
 void cEsp0e::move()
 {
     ESP0E_WK* w = &m_Free;
@@ -69,15 +67,6 @@ void cEsp0e::move()
     if (!AnmMove()) {
         PushEsp(this);
         return;
-    }
-    if (w->flg & 2) {
-        if (StaFlagChk(pG, STA_CUT_CHANGE)) {
-            w->delay_cnt = 2;
-        }
-        if (w->delay_cnt != 0) {
-            w->delay_cnt--;
-            w->hide_alpha = 0.0f;
-        }
     }
     if (parent == pEffParentWorld) {
         w->wld_pos = m_Pos;
@@ -126,9 +115,6 @@ void cEsp0e::move()
             alpha *= GetDirAlpha(this, &dir);
         }
         alpha *= GetDistAlpha(this);
-        if (w->flg & 2) {
-            alpha *= w->hide_alpha;
-        }
         w->alpha = alpha;
     } else {
         w->alpha = 0.0f;
@@ -138,7 +124,6 @@ void cEsp0e::move()
 
         PSMTXMultVec(pG->Camera.v_mat, &w->wld_pos, &v);
         w->scr.z = v.z;
-        EspAddOtAfterRender(this, Esp0e_HideCheck);
     }
 }
 
@@ -162,6 +147,31 @@ void Esp0e_Trans(cEsp0e* esp)
         p->m_Pos.y = w->scr.y + w->gen->R_pos.y * fRandSeed1_1(&w->Rand_seed);
         p->m_Pos.z = 1.0f;
         p->m_Col_a *= w->alpha;
+        if (w->flg & 2) {
+            // PS2 (0x28d720): the glow has the lamp's depth, 500 mm nearer, and is depth tested, so walls hide it
+            f32 depth = -w->scr.z - 500.0f;
+            f32 kx;
+            f32 ky;
+            Mtx inv;
+
+            if (depth < 450.0f) {
+                depth = 450.0f;   // in front of the near plane
+            }
+            kx = depth / pG->Camera.ProjMat[0][0];
+            ky = depth / pG->Camera.ProjMat[1][1];
+            p->m_Pos.x = (p->m_Pos.x / Screen.width * 2.0f - 1.0f) * kx;
+            p->m_Pos.y = (1.0f - p->m_Pos.y / Screen.height * 2.0f) * ky;
+            p->m_Pos.z = -depth;
+            PSMTXInverse(pG->Camera.v_mat, inv);
+            PSMTXMultVec(inv, &p->m_Pos, &p->m_Pos);
+            p->m_Size_base_x *= 2.0f / 512.0f * kx;
+            p->m_Size_base_y *= 2.0f / 512.0f * kx;
+            p->m_Ang.z = -p->m_Ang.z;
+            p->m_Parts_no = ESP_PARTS_WORLD;
+            p->parent = pEffParentWorld;
+            p->m_Tool_flg &= ~0x80001;   // faces the camera
+            p->m_Flg |= 0x20;
+        }
         if (w->size_ratio != 0.0f) {
             f32 s;
 
@@ -228,100 +238,6 @@ static f32 GetDirAlpha(cEsp0e* esp, Vec* dir)
         a /= 1.0f - c;
     }
     return a;
-}
-
-// Z-buffer visibility test around the screen position: hidden samples fade the glow out.
-void Esp0e_HideCheck(cEsp* esp0)
-{
-    static f32 Zscale = 1.0f;
-    static f32 Zoffset = 1.0f;
-    static s32 Zs_bias0e = 0;
-    static const f32 hide_x_tbl[12] = { 0.0f, 0.5f, 0.86f, 1.0f, 0.86f, 0.5f, 0.0f, -0.5f, -0.86f, -1.0f, -0.86f, -0.5f };
-    static const f32 hide_y_tbl[12] = { 1.0f, 0.86f, 0.5f, 0.0f, -0.5f, -0.86f, -1.0f, -0.86f, -0.5f, 0.0f, 0.5f, 0.86f };
-    static s32 Zs_bias0e_2 = 0;  // unreferenced 4-byte .sdata word after Zs_bias0e (name unknown)
-    cEsp0e* esp = (cEsp0e*)esp0;
-    ESP0E_WK* w = &esp->m_Free;
-    Vec p;
-    u32 z;
-    s32 zi;
-    f32 nz;
-    f32 inv;
-    f32 inv2;
-    f32 m22;
-    f32 m23;
-    f32 zv;
-    f32 margin;
-    f32 scale;
-    u32 hidden;
-    u32 i;
-
-    if (!(esp->m_Be_flg & 1)) {
-        return;
-    }
-    if (!(w->flg & 2)) {
-        return;
-    }
-    nz = w->scrOld.z + 150.0f;
-    inv = 1.0f / (ZFAR - ZNEAR);
-    inv2 = 1.0f / -nz;
-    m22 = -(ZNEAR) * inv;
-    m23 = -(ZFAR * ZNEAR) * inv;
-    zv = (m23 + m22 * nz) * Zscale;
-    // The result is written back into inv2: the 1.0 constant, inv2 and the final value are one
-    // register chain (f12) with the most refs, so it is allocated first and -ZNEAR/inv take
-    // f11/f10 (a separate result variable ties the fmadds to zv instead).
-    inv2 = inv2 * zv + Zoffset;
-    zi = (u32)(inv2 * 16777215.0f);
-    if (SysFlagChk(pG, SYS_SCISSOR_ON)) {
-        margin = 56.0f;
-    } else {
-        margin = 0.0f;
-    }
-    GXPixModeSync();
-    GXDrawDone();
-    hidden = 0;
-    scale = 5000.0f / nz;
-    for (i = 0; i < 12; i++) {
-        f32 ox;
-        f32 oy;
-
-        ox = hide_x_tbl[i] * w->hide_r;
-        oy = hide_y_tbl[i] * w->hide_r;
-        if (scale < 1.0f) {
-            ox *= scale;
-            ox *= scale;
-        }
-        p.x = w->scrOld.x + ox;
-        p.y = w->scrOld.y + oy;
-        if (p.x < 0.0f || p.x >= Screen.width || p.y < 0.0f + margin || p.y >= Screen.height - margin) {
-            hidden++;
-        } else {
-            GXPeekZ((u16)p.x, (u16)p.y, &z);
-            if (zi > (s32)(z - Zs_bias0e)) {
-                hidden++;
-            }
-        }
-        // COMPILER-DIFF: candidate (loop.c pass-1 insn_count). Dead test (+3 real insns at loop
-        // pass 1) so `high(Screen)` misses pass 1's threshold and is hoisted in pass 2, after the
-        // giv init `li i4,0` (see esp45 Esp45_HideCheck); the operand must not add a ref to `w`.
-        if (Zs_bias0e == 99) {
-            ox = oy;
-        }
-    }
-    if (hidden == 12) {
-        w->hide_alpha = 0.0f;
-    } else {
-        f32 a;
-
-        a = 1.0f - (f32)hidden * 0.1f;
-        if (a < 0.0f) {
-            a = 0.0f;
-        }
-        if (a > 1.0f) {
-            a = 1.0f;
-        }
-        w->hide_alpha = w->hide_alpha + (a - w->hide_alpha) * 0.6f;
-    }
 }
 
 // Builds dir_vec / dir_ang from Vec2 (enables the direction test), the centre and size ratios

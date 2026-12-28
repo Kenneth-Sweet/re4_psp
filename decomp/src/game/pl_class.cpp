@@ -1688,14 +1688,8 @@ cMot3::cMot3()
 // flags d / e), m1 the first blended motion (rate < 0), m2 the second (rate > 0); c = m_Mode.
 void cMot3::set(cModel* m, void* m0, void* m1, void* m2, void* seq, u8 b, int c, u16 d, u16 e)
 {
-    // COMPILER-DIFF: 2 (narrow-argument extension at entry). The original zero-extends the u8
-    // parameter into a callee-saved register (`clrlwi r28, r9, 24`) before both int uses; ours
-    // treats it as promoted: combine knows the promoted r9 has only 8 nonzero bits and strips
-    // any mask written on `b`. Reading the incoming register through a pin gives the
-    // zero_extendqisi2 no LOG_LINK to fold through (and no CC clobber: sched1 weight 0, so it
-    // is ranked like the original's insn).
-    register int rb asm("r9");
-    int mode = (u8) rb;
+    // PSP port: the blend length `b` is read as itself; the decomp took it from the GameCube's register r9
+    int mode = b;
 
     m_pEm = m;
     m_Rate = 0.0f;

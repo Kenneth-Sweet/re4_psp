@@ -57,7 +57,7 @@ struct FREE_EMROCK {
     struct ATK_INFO* pAtk;  // 0x0F4 (0x4D4)  attack parameters of the flying rock (emRockAtkCk)
     YARARE_INFO YarareTbl[5];  // 0x0F8 (0x4D8)  unused by this file
     class cSat* pSat;     // 0x1FC (0x5DC)  scenario piece of the room 11E rock (emRockSatSet)
-    class cSat* pEat;     // 0x200 (0x5E0)  unused by this file
+    class cSat* pEat;     // 0x200 (0x5E0)  effect piece of the same rock
 };
 
 #define EMROCK_WK(em) ((FREE_EMROCK*) (((cEmRock*) (em))->free))

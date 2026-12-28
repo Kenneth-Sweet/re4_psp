@@ -149,18 +149,8 @@ void R10fMain()
 {
 }
 
-// View of the three tables of GondolaGetOn/GetOff as one object: the target forms `&posA[side]` as
-// `mulli r4,side,12; add r4,r4,&mot; addi r4,r4,24` (`&posB[side]`: `addi 48`) straight into the
-// argument register, recomputed at every site (GetOff) or from one PRE'd `side*12` (GetOn).
-struct R10fGondolaTbl {
-    void* mot[2][3];
-    Vec posA[2];
-    Vec posB[2];
-};
-
-// The setPos argument goes through two inlines so integrate.c expands it into a multi-set pseudo
-// that cse1 cannot share, which recomputes `side*12` in GetOff and PREs it in GetOn like the target.
-// The `(R10fGondolaTbl*) mot` argument gets a fresh pseudo per site, giving GetOn its `mr r23,r8`.
+// PSP port: posA / posB are read as themselves. The decomp read them through the table in front of them on the stack, which
+// only holds with the GameCube's compiler; here Leon and Ashley were put at whatever the stack held.
 static inline void r10f_setPos(cModel* m, Vec* p) { m->setPos(p); }
 
 // Get on the cable car at `side` (0: the village side, 1: the far side): Leon and Ashley step
@@ -193,7 +183,7 @@ static void r10f_GondolaGetOn(int side)
         {
             cPlayer* pl = pPL;
 
-            r10f_setPos(pl, &((R10fGondolaTbl*) mot)->posA[side]);
+            r10f_setPos(pl, &posA[side]);
             ang.x = 0.0f;
             pa->y = ry;
             ang.z = 0.0f;
@@ -206,7 +196,7 @@ static void r10f_GondolaGetOn(int side)
             {
                 cSubChar* s = SUB_CHAR();
 
-                r10f_setPos(s, &((R10fGondolaTbl*) mot)->posB[side]);
+                r10f_setPos(s, &posB[side]);
                 ang.x = 0.0f;
                 pa->y = ry;
                 ang.z = 0.0f;
@@ -296,6 +286,13 @@ static void r10f_GondolaGetOn(int side)
     }
     obj->setNoSuspend(0);
     ObjMgr.destroy(obj);
+#ifdef RE4_PSP
+    // As on the PS2 (st1_3.rel 7514, 7A20): both take part in the room again.
+    pPL->setNoSuspend(0);
+    if (pSUB != 0) {
+        pSUB->setNoSuspend(0);
+    }
+#endif
     SceEventEnd(0);
     if (RsfCheck(G_ROOM_ID, 0)) {
         r10f_GondolaGetOff(side == 0);
@@ -328,7 +325,7 @@ static void r10f_GondolaGetOff(int side)
         {
             cPlayer* pl = pPL;
 
-            r10f_setPos(pl, &((R10fGondolaTbl*) mot)->posA[side]);
+            r10f_setPos(pl, &posA[side]);
             ang.x = 0.0f;
             pa->y = ry;
             ang.z = 0.0f;
@@ -341,7 +338,7 @@ static void r10f_GondolaGetOff(int side)
             {
                 cSubChar* s = SUB_CHAR();
 
-                r10f_setPos(s, &((R10fGondolaTbl*) mot)->posB[side]);
+                r10f_setPos(s, &posB[side]);
                 ang.x = 0.0f;
                 pa->y = ry;
                 ang.z = 0.0f;
@@ -367,6 +364,19 @@ static void r10f_GondolaGetOff(int side)
     }
     obj->setNoSuspend(0);
     ObjMgr.destroy(obj);
+#ifdef RE4_PSP
+    // As on the PS2 (st1_3.rel 7514, 7A20): both take part in the room again.
+    pPL->setNoSuspend(0);
+    if (pSUB != 0) {
+        pSUB->setNoSuspend(0);
+    }
+    if (side == 0) {
+        p.x = 0.0f;
+        p.y = -0.35f;
+        p.z = 0.0f;
+        pPL->setAng(&p);
+    }
+#endif
     SceEventEnd(0);
     SubCharCtrl(SCC_CHASE, 0);
     r10f_work->gondola[r10f_work->idx]->setGetOffPL();

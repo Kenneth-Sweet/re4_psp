@@ -342,14 +342,15 @@ void R209Init()
     }
     SmdGetObjPtr(2)->be_flag &= ~2;
     SmdGetObjPtr(3)->be_flag &= ~2;
-    r209_work->sat2 = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &r209_zeroVec, &r209_zeroVec, 3);
+    // the pieces' numbers are the PS2 file's (st2_1.rel 0xc0a0 to 0xc28c, 0x12054); the GameCube's differed
+    r209_work->sat2 = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &r209_zeroVec, &r209_zeroVec, 2);
     if (RsfCheck(G_ROOM_ID, 8) == 0) {
         SmdGetObjPtr(0xAD)->pos.z = 0.0f;
         SmdGetObjPtr(0xAD)->matUpdate();
     } else {
         SatMgr.destroy(r209_work->sat2);
-        r209_work->sat1 = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &r209_zeroVec, &r209_zeroVec, 1);
-        r209_work->eat1 = EatMgr.create(ROOM_ARC_PTR(pG->pRoom, 0x12), 0, &r209_zeroVec, &r209_zeroVec, 2);
+        r209_work->sat1 = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &r209_zeroVec, &r209_zeroVec, 4);
+        r209_work->eat1 = EatMgr.create(ROOM_ARC_PTR(pG->pRoom, 0x12), 0, &r209_zeroVec, &r209_zeroVec, 3);
     }
     if (RsfCheck(G_ROOM_ID, 5) == 0) {
         SmdGetObjPtr(1)->pos.y = 4000.0f;
@@ -357,8 +358,8 @@ void R209Init()
         SmdGetObjPtr(0xB7)->pos.y = 1491.0f;
         SmdGetObjPtr(0xB7)->matUpdate();
     } else {
-        r209_work->sat0 = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &r209_zeroVec, &r209_zeroVec, 2);
-        r209_work->eat0 = EatMgr.create(ROOM_ARC_PTR(pG->pRoom, 0x12), 0, &r209_zeroVec, &r209_zeroVec, 3);
+        r209_work->sat0 = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &r209_zeroVec, &r209_zeroVec, 3);
+        r209_work->eat0 = EatMgr.create(ROOM_ARC_PTR(pG->pRoom, 0x12), 0, &r209_zeroVec, &r209_zeroVec, 2);
     }
     SceAtSetEnable(0x82, 1);
     m = SceAtItemModelPtr(0x82);
@@ -1318,8 +1319,8 @@ static void r209_SwitchAppearCheckEnd()
     objB7->be_flag &= ~0x20;
     CamCtrl.Comeback(0);
     SceEventEnd(0);
-    r209_work->sat0 = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &r209_zeroVec, &r209_zeroVec, 2);
-    r209_work->eat0 = EatMgr.create(ROOM_ARC_PTR(pG->pRoom, 0x12), 0, &r209_zeroVec, &r209_zeroVec, 3);
+    r209_work->sat0 = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &r209_zeroVec, &r209_zeroVec, 3);
+    r209_work->eat0 = EatMgr.create(ROOM_ARC_PTR(pG->pRoom, 0x12), 0, &r209_zeroVec, &r209_zeroVec, 2);
     SceAtSetEnable(0x15, 0);
 }
 
@@ -1396,8 +1397,8 @@ static void r209_BridgeAppearCheckEnd()
     obj->be_flag &= ~0x20;
     CamCtrl.Comeback(0);
     SceEventEnd(0);
-    r209_work->sat1 = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &r209_zeroVec, &r209_zeroVec, 1);
-    r209_work->eat1 = EatMgr.create(ROOM_ARC_PTR(pG->pRoom, 0x12), 0, &r209_zeroVec, &r209_zeroVec, 2);
+    r209_work->sat1 = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &r209_zeroVec, &r209_zeroVec, 4);
+    r209_work->eat1 = EatMgr.create(ROOM_ARC_PTR(pG->pRoom, 0x12), 0, &r209_zeroVec, &r209_zeroVec, 3);
     SatMgr.destroy(r209_work->sat2);
     if (pG->game_country == 0) {   // PS2: nobody comes over the bridge on Easy
         return;
@@ -2114,7 +2115,7 @@ void cR209Door::init(u32 id_)
         switch (id) {
         case 0xA1:
             openH = 1738.0f;
-            eat = EatMgr.create(ROOM_ARC_PTR(pG->pRoom, 0x12), 0, &obj->pos, &obj->ang, 4);
+            eat = EatMgr.create(ROOM_ARC_PTR(pG->pRoom, 0x12), 0, &obj->pos, &obj->ang, 1);
             break;
         case 2:
             flagNo = SCF_8b;
@@ -2125,16 +2126,16 @@ void cR209Door::init(u32 id_)
             openH = 2700.0f;
             break;
         case 0xB3:
-            sat = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &zero, &zero, 8);
+            sat = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &zero, &zero, 5);
             break;
         case 0xB4:
-            sat = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &zero, &zero, 7);
-            break;
-        case 0xB5:
             sat = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &zero, &zero, 6);
             break;
+        case 0xB5:
+            sat = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &zero, &zero, 7);
+            break;
         case 0xB6:
-            sat = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &zero, &zero, 5);
+            sat = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 5), 0, &zero, &zero, 8);
             break;
         }
         mode = 0;

@@ -1,5 +1,5 @@
-// game/espgen01 (D:/Bio4/Prog/espgen01.cpp): effect controller 01, the lens flare. HideCheck samples
-// the Z-buffer after the render to fade the flare when the light is hidden.
+// game/espgen01 (D:/Bio4/Prog/espgen01.cpp): effect controller 01, the lens flare. As on the PS2
+// (0x1f7534) it is hidden when the room's collision stands between the camera and the light.
 #include "atari.h"
 #include "light.h"
 #include "global.h"
@@ -12,7 +12,7 @@
 #include "db_log.h"
 
 // Effect controller 01: lens flare. Projects the light position to the screen and lays the
-// est table sprites along the line to the screen centre; HideCheck samples the Z buffer.
+// est table sprites along the line to the screen centre.
 typedef struct tagESPGEN01_WK {
     Vec offset;           // 0x14 light offset (from the parts)
     Vec pos;           // 0x20 world position
@@ -45,7 +45,6 @@ u32 GetEstTblnum(cEspSeqHead* head);
 cEsp* SetEstTbl(cEspgen* w, cEspSeqHead* head, int no);
 static f32 GetDistAlpha(cEspgen* w);
 static f32 GetDirAlpha(cEspgen* w, Vec* dir);
-void HideCheck(cEsp* esp);
 
 // Step 0 of Espgen01MoveTbl: first frame, then step 1.
 void espgen01_Move00(cEspgen* w)
@@ -68,13 +67,9 @@ void Espgen01_Move(cEspgen* pEspgen)
     Espgen01MoveTbl[pEspgen->Rno0](pEspgen);
 }
 
-// EspgenTransTbl entry: queues HideCheck to run after the scene render (needs the final Z buffer)
-// for a live controller.
+// EspgenTransTbl entry: nothing to draw (the sprites are effects of their own).
 void Espgen01_Trans(cEspgen* pEspgen)
 {
-    if ((pEspgen->Be_flg & 1) && !(pEspgen->Be_flg & 2)) {
-        EspAddOtAfterRender((cEsp*) pEspgen, HideCheck);
-    }
 }
 
 // Per-frame flare: while the light is in front of the camera, spawns every est table record as a
@@ -140,10 +135,8 @@ void SetEsp(cEspgen* pGen)
             alpha *= GetDirAlpha(pGen, &dir);
         }
         alpha *= GetDistAlpha(pGen);
-        if (p->flg & 2) {
-            alpha *= p->hide_alpha;
-        }
-        if (alpha > 0.01f) {
+        // PS2 (0x1f7534): no flare when the room's collision lies between the camera and the light
+        if (alpha > 0.01f && !((p->flg & 2) && SatMgr.lineBlocked(&pG->Camera.param.Campos, &p->pos, 0x80, 0xFFFFFF))) {
             esp = SetEstTbl(pGen, head, 0);
             if (esp == EspGetDmyPtr()) {
                 PushEspgen(pGen);
@@ -265,84 +258,6 @@ static f32 GetDirAlpha(cEspgen* w, Vec* dir)
         a = a / (1.0f - c);
     }
     return a;
-}
-
-// After-render Z test for the flare: peeks the Z buffer at 12 points on a circle of radius hide_r
-// around the screen position (off-screen points count as hidden; border 56 px in the widescreen
-// System_flg 0x800 mode) and eases hide_alpha towards 1 - hidden/10 (0 when all 12 are hidden).
-// A camera change forces hide_alpha to 0 for 2 frames.
-void HideCheck(cEsp* pDat)
-{
-    static f32 Zscale = 1.0f;
-    static f32 Zoffset = 1.0f;
-    static int Zs_bias = -5000;
-    static f32 hide_x_tbl[12] = {0.0f, 0.5f, 0.86f, 1.0f, 0.86f, 0.5f, 0.0f, -0.5f, -0.86f, -1.0f, -0.86f, -0.5f};
-    static f32 hide_y_tbl[12] = {1.0f, 0.86f, 0.5f, 0.0f, -0.5f, -0.86f, -1.0f, -0.86f, -0.5f, 0.0f, 0.5f, 0.86f};
-    cEspgen* w = (cEspgen*) pDat;
-    ESPGEN01_WK* p = (ESPGEN01_WK*) w->Free.buff;
-    Vec v;
-    Vec s;
-    u32 z;
-    int zval;
-    u32 cnt;
-    u32 i;
-    f32 border;
-    f32 a;
-    f32 tmp;
-    f32 m22;
-    f32 m23;
-    f32 iw;
-
-    if (!(p->flg & 2)) {
-        return;
-    }
-    PSMTXMultVec(pG->Camera.v_mat, &p->pos, &v);
-    v.z += 150.0f;
-    tmp = 1.0f / (ZFAR - ZNEAR);
-    m22 = -(ZNEAR) * tmp;
-    m23 = -(ZFAR * ZNEAR) * tmp;
-    iw = 1.0f / -v.z;
-    m22 = m22 * v.z;
-    zval = (u32) ((iw * ((m22 + m23) * Zscale) + Zoffset) * 16777215.0f);
-    if (SysFlagChk(pG, SYS_SCISSOR_ON)) {
-        border = 56.0f;
-    } else {
-        border = 0.0f;
-    }
-    GXPixModeSync();
-    GXDrawDone();
-    cnt = 0;
-    for (i = 0; i < 12; i++) {
-        s.x = hide_x_tbl[i] * p->hide_r + p->pos_x;
-        s.y = hide_y_tbl[i] * p->hide_r + p->pos_y;
-        if (s.x < 0.0f || s.x >= Screen.width || s.y < border + 0.0f || s.y >= Screen.height - border) {
-            cnt++;
-        } else {
-            GXPeekZ((u16) s.x, (u16) s.y, &z);
-            if (zval > (int) (z - Zs_bias)) {
-                cnt++;
-            }
-        }
-    }
-    if (cnt == 12) {
-        p->hide_alpha = 0.0f;
-    } else {
-        a = 1.0f - (f32) cnt * 0.1f;
-        if (a < 0.0f) {
-            a = 0.0f;
-        }
-        if (a > 1.0f) {
-            a = 1.0f;
-        }
-        p->hide_alpha = (a - p->hide_alpha) * 0.6f + p->hide_alpha;
-    }
-    if (CamCtrl.IsChangeCamera()) {
-        p->delay_cnt = 2;
-    }
-    if (p->delay_cnt != 0) {
-        p->delay_cnt--;
-        p->hide_alpha = 0.0f;
-    }
 }
 
 // Fills the flare from the record: offset = Pos, est owner/id = Work8[0..1], parts = Parts_no;

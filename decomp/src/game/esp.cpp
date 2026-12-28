@@ -568,6 +568,9 @@ int EspFxAllow(const cEsp* esp)
     if (re4_fxoff & 4) {
         return 1;
     }
+    if ((s8) esp->m_Parts_no >= -8 && (s8) esp->m_Parts_no <= -3) {   // on the screen: crosshairs must not go missing
+        return 1;
+    }
     u32 cap = (re4_fxoff >> 8) & 0xFF ? (re4_fxoff >> 8) & 0xFF : ESP_FX_CAP;
     if (esp->info.owner == EFF_SST) {
         u32 acap = (re4_fxoff >> 16) & 0xFF;   // test knob: a separate ambient cap (0 = none)
@@ -1056,13 +1059,4 @@ void EspArrayClear()
 cEsp* EspGetDmyPtr()
 {
     return g_pEspSys->pDmyEsp;
-}
-
-// Queues `func(esp)` in the after-render OT (0x16) so an effect can read the depth buffer (the
-// HideCheck occlusion tests of esp09/esp0e/esp45). Skipped while the generator loop pre-runs.
-void EspAddOtAfterRender(cEsp* esp, void (*func)(cEsp*))
-{
-    if (EspGenGetMoveLoop() == 0) {
-        AddOtDirect(0x16, esp, (void (*)()) func, 0, 0x20, NULL, 0.0f);
-    }
 }

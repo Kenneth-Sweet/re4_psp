@@ -401,6 +401,7 @@ void gameRoomInit()
     int n;
     void* p;
 
+    cMes.Clear();   // PSP port: roomInit does it only after the load, and the new room's data lands on the text of an open one: WidthCk never ended
     DC.setNBlkStop(1);
     SndReadAddrInit();
     gameRoomMemInit();

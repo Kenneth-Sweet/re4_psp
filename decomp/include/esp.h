@@ -611,7 +611,6 @@ f32 EspRand0_1();
 f32 EspRand1_1();
 #endif
 cEsp* EspGetDmyPtr();
-void EspAddOtAfterRender(cEsp* esp, void (*func)(cEsp*));
 void EspArrayClear();
 void EspSetCoreInfo(cEsp* esp, const cEffectCore& info);
 // game/esp_app.cpp
@@ -692,7 +691,6 @@ int EffIsSetFinalCol();
 void EffGetFinalCol(GXColor* Ret_col);
 void EffSetFinalCol(u8 r, u8 g, u8 b, u8 a);
 int EffGetAreaState(int no);
-void EffSetToolState(int state);
 u8 EffGetToolState();
 void EffClearToolState();
 void EffSetToolStateCallBack(int no, void (*on)(), void (*off)());

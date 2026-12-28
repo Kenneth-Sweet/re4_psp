@@ -676,24 +676,25 @@ void objBullSatSet(cObjBull* pObj, int mode)
     rot.z = 0.0f;
     pos = parts->world;
     pos.y += 500.0f;
+    // piece numbers of the PS2 file (0x141180, 0x141220, 0x1412c8): body 5, hit shape 1, blade 2; the GameCube's were 1, 7, 8
     if (w->pSat) {
         w->pSat->setEnable();
         w->pSat->setCoord(&pos, &rot);
     } else {
-        w->pSat = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 0x2A), 0, &pos, &rot, 1);
+        w->pSat = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 0x2A), 0, &pos, &rot, 5);
     }
     if (w->pEat) {
         w->pEat->setEnable();
         w->pEat->setCoord(&pos, &rot);
     } else {
-        w->pEat = EatMgr.create(ROOM_ARC_PTR(pG->pRoom, 0x2A), 0, &pos, &rot, 7);
+        w->pEat = EatMgr.create(ROOM_ARC_PTR(pG->pRoom, 0x2A), 0, &pos, &rot, 1);
     }
     if (mode) {
         if (w->pSat2) {
             w->pSat2->setEnable();
             w->pSat2->setCoord(&pos, &rot);
         } else {
-            w->pSat2 = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 0x2A), 0, &pos, &rot, 8);
+            w->pSat2 = SatMgr.create(ROOM_ARC_PTR(pG->pRoom, 0x2A), 0, &pos, &rot, 2);
         }
     }
 }

@@ -98,7 +98,7 @@ void EspGeMode(cEsp* esp, GeMode* m)
     m->aref = esp->m_Tool_flg & 0x100000 ? 0x80 : 1;
     m->tfx = GE_T_MODA;
     m->fl = esp->m_Tool_flg & 0x200000 ? GE_ZW : 0;
-    if (!ESP_PARTS_SCREEN(esp)) {
+    if (!ESP_PARTS_SCREEN(esp) && !(esp->m_Flg & 0x20)) {   // 0x20: a lamp's glow (esp0e)
         // no fill cap: 0x15 (mist around the camera, faint and always large) and sprites with a fixed orientation (Tool_flg 1:
         // window panes, light shafts, decals). The cap made a window fade out when the player walked up to it
         m->fl |= esp->m_Id == 0x15 || (esp->m_Tool_flg & 1) ? GE_FOG : GE_FOG | GE_CAP;

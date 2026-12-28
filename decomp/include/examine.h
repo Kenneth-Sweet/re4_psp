@@ -55,7 +55,7 @@ public:
 
 extern ItemExamine itemExam;
 extern CAMERA itemCamera;
-extern ITEM_EXAMINE_INFO exam_info_ext[2];
+extern ITEM_EXAMINE_INFO exam_info_ext[3];
 extern f32 cap_dist_min;
 extern f32 cap_dist_max;
 extern f32 cap_xrad_max;

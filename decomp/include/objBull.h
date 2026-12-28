@@ -15,8 +15,8 @@ struct FREE_BULL {
     u8 pad_8[4];
     void* Mot_tbl[12];      // 0x0C  setMotion table: 0 break1st/set, 1 to2nd, 2 break2nd, 3 to lift, 4 lift, 5 to3rd, 6 break3rd, 7 to4th, 8 break4th, 9..11 collision
     class cSat* pSat;       // 0x3C  scenario piece (type 1)
-    class cSat* pSat2;      // 0x40  scenario piece (type 8) while moving
-    class cSat* pEat;       // 0x44  effect piece (type 7)
+    class cSat* pSat2;      // 0x40  scenario piece while moving (the blade)
+    class cSat* pEat;       // 0x44  effect piece
     int Move_frame;         // 0x48  MotionMove calls of the current routine
     int Move_frame2;        // 0x4C  frames in the current routine (getMoveFrame*)
     u32 Move_point;         // 0x50  SetBull 5th argument

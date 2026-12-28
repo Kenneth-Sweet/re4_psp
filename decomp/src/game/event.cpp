@@ -2328,6 +2328,9 @@ int EventMgr::Run()
             int ok = 1;
             for (int k = EvtMovieSteps(e); k > 0 && ok != 0 && !e->FlgCkStatus(EvtStfEventEnd); k--) {
                 ok = e->Run();
+                if (ActBtn.isOffered()) {   // catching up with the movie must not use up the time to press the button
+                    break;
+                }
             }
             if (ok == 0) {
 #else

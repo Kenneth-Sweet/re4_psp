@@ -192,6 +192,7 @@ cEmRock* SetRock(void* bin, void* tpl, Vec* pos, Vec* rot, u8 type)
     w->Mot_pldie = (void*) 0;
     w->Mot_subdie = (void*) 0;
     w->pSat = (cSat*) 0;
+    w->pEat = (cSat*) 0;
     w->EffKindId = EspPullCoreKind();
     em->setStatus(EM_STATUS_ACTIVE);
     em->flag &= ~1;
@@ -2389,10 +2390,12 @@ void emRockSatClear(cEmRock* pEm)
     if (pEm->type != 3) {
         return;
     }
-    if (w->pSat == 0) {
-        return;
+    if (w->pSat) {
+        w->pSat->setDisable();
     }
-    w->pSat->setDisable();
+    if (w->pEat) {
+        w->pEat->setDisable();
+    }
 }
 
 // Room 11E type 3 rocks: keeps a scenario collision piece at the rock's parts 0 while visible
@@ -2422,6 +2425,13 @@ void emRockSatSet(cEmRock* pEm)
         w->pSat->setEnable();
         w->pSat->setCoord(&pos, &rot);
     } else {
-        w->pSat = EatMgr.create((void*) (((u32*) pG->pRoom)[5] + (u32) pG->pRoom), 0, &pos, &rot, 1);
+        w->pSat = SatMgr.create((void*) (((u32*) pG->pRoom)[5] + (u32) pG->pRoom), 0, &pos, &rot, 2);
+    }
+    // as on the PS2 (0x1e1594, 0x1e15f0): a piece for walking and one for shots; the GameCube had the second only
+    if (w->pEat) {
+        w->pEat->setEnable();
+        w->pEat->setCoord(&pos, &rot);
+    } else {
+        w->pEat = EatMgr.create((void*) (((u32*) pG->pRoom)[5] + (u32) pG->pRoom), 0, &pos, &rot, 1);
     }
 }

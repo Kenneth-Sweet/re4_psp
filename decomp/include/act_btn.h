@@ -180,6 +180,7 @@ public:
         }
     }
     int isActive() { return m_active_flag == 1; }
+    int isOffered() { return m_num != 0; }   // PSP port: a prompt was set since the last move()
 };
 
 extern cActionButton ActBtn;
