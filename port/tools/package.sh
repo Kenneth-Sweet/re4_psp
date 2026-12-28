@@ -13,9 +13,9 @@ rm -rf $O/PSP; mkdir -p $P
 cp build/link/stub/EBOOT.PBP build/link/stub/re4.prx build/{edram4,mefw}.prx $P/   # 4 MB eDRAM (stub loads it), movie decoder (me.c)
 echo 1 > $P/title.txt      # the device boots to the title screen (logos, New Game / Load Game); without it: the developer room menu
 D=${DISC:-build/disc_act}
+python3 port/tools/xmbicon.py --eboot $P/EBOOT.PBP $D/movie/demo1.pmf     # icon and video of the PSP's menu
 if [ "$(uname -s)" = Darwin ]; then cp -cR "$D/" $P/disc; else cp -RL --reflink=auto "$D" $P/disc; fi
 rm -f $P/disc/.done_*
-for m in ${SKIPMOV:-}; do rm -f $P/disc/movie/$m.pmf $P/disc/movie/$m.vgs; done   # SKIPMOV="r333s20 ...": a full stick; the game skips a missing movie
 find $P/disc/bgm -name '*.at3' -delete   # music is .vgs in every mode (mist.txt too); .at3 only served atrac.txt (2026-11-27)
 python3 port/tools/asset_index.py "$P/disc" --rel-table build/gen/rel_table.c
 find $O -name .DS_Store -delete
@@ -30,7 +30,8 @@ Controls:
 - Stick: walk and turn, aim. D-pad: look around.
 - Cross: fire, action, confirm. Square: run, back. Circle: Ashley. Triangle: inventory.
 - L: knife. R: aim. SELECT: map. START: options.
-Saving: at a typewriter. All saves are in the file save.bin in this folder: copy it for a backup, keep it when you update.
+Saving: at a typewriter. All saves are in PSP/SAVEDATA/RE4PSPORT0000: copy that folder for a backup.
+Updating from a version with save.bin in this folder: copy over it, do not delete it, and open Load Game once. The save moves by itself.
 
 Files written here: boot.txt and log.txt (the previous run: log_prev.txt).
 

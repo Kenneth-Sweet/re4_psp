@@ -38,6 +38,7 @@ LIBS = -lpspsascore -lpspdmac -lpspmpeg -lpspatrac3 -lpspaudio -lpspgum -lpspgu 
 EXTRA_TARGETS = EBOOT.PBP
 PSP_EBOOT_TITLE = Resident Evil 4 (PSP port)
 PSP_EBOOT_ICON = $(or $(wildcard ../../port/assets/ICON0.png),NULL)
+PSP_EBOOT_ICON1 = $(or $(wildcard ../../port/assets/ICON1.pmf),NULL)
 PSP_EBOOT_PIC0 = $(or $(wildcard ../../port/assets/PIC0.png),NULL)
 PSP_EBOOT_PIC1 = $(or $(wildcard ../../port/assets/PIC1.png),NULL)
 PSP_EBOOT_SND0 = $(or $(wildcard ../../port/assets/SND0.at3),NULL)
@@ -58,6 +59,7 @@ LIBS = -lpsppower
 EXTRA_TARGETS = EBOOT.PBP
 PSP_EBOOT_TITLE = Resident Evil 4 (PSP port)
 PSP_EBOOT_ICON = $(or $(wildcard ../../../port/assets/ICON0.png),NULL)
+PSP_EBOOT_ICON1 = $(or $(wildcard ../../../port/assets/ICON1.pmf),NULL)
 PSP_EBOOT_PIC0 = $(or $(wildcard ../../../port/assets/PIC0.png),NULL)
 PSP_EBOOT_PIC1 = $(or $(wildcard ../../../port/assets/PIC1.png),NULL)
 PSP_EBOOT_SND0 = $(or $(wildcard ../../../port/assets/SND0.at3),NULL)
@@ -160,6 +162,9 @@ def main():
             ap.error("hot order must contain one linker symbol per line")
     elif a.hot_order:
         ap.error("hot order file does not exist")
+    menu = sum(os.path.getsize(f) for n in ("ICON1.pmf", "SND0.at3") if os.path.exists(f := os.path.join(ROOT, "port", "assets", n)))
+    if menu > 500 * 1024:    # the PSP's menu plays both; a sound of 428 KB with the pictures crashed the start (PSP, 2026-12-25)
+        ap.error("port/assets: ICON1.pmf and SND0.at3 have %d KB together, 500 at most" % (menu >> 10))
     os.makedirs(L, exist_ok=True)
     shutil.copy(os.path.join(ROOT, "port", "pspsys", "psp_main.c"), L)
     shutil.copy(os.path.join(ROOT, "port", "pspsys", "heap_kb.h"), L)

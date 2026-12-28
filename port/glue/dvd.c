@@ -4,6 +4,7 @@
 #include <pspkernel.h>
 #include <pspiofilemgr.h>
 #include <string.h>
+#include <strings.h>
 #include <stdlib.h>
 #include <malloc.h>
 #include <ctype.h>
@@ -226,6 +227,39 @@ static void dvd_open_disc2(void)
 
 /* files.idx (port/tools/asset_index.py): a line per file, "path" or "path<TAB>size" */
 static u32 *indexed_size; /* per entry, 0 = not in the index */
+
+/* A cutscene without its movie is a moving camera without people, and its button prompts come from nowhere: all movies
+ * must be there, and whole. One pass over the folder: a stat per file takes the memory stick much longer. */
+static void check_movies(void)
+{
+    char path[160];
+    SceIoDirent file;
+    u8 *there = calloc(nent, 1);
+    snprintf(path, sizeof path, "%sdisc/movie", glue_root);
+    SceUID dir = sceIoDopen(path);
+    memset(&file, 0, sizeof file);
+    while (there && dir >= 0 && sceIoDread(dir, &file) > 0) {
+        for (u32 i = 1; i < nent; i++) {
+            if (!strncmp(names[i], "movie/", 6) && !strcasecmp(names[i] + 6, file.d_name)) {
+                there[i] = !indexed_size[i] || file.d_stat.st_size == indexed_size[i];
+                break;
+            }
+        }
+        memset(&file, 0, sizeof file);
+    }
+    if (dir >= 0) {
+        sceIoDclose(dir);
+    }
+    for (u32 i = 1; there && i < nent; i++) {
+        if (!strncmp(names[i], "movie/", 6) && !there[i]) {
+            glue_fatal("Missing or incomplete: disc/%s\n The cutscenes need all files in disc/movie.\n Copy the game's "
+                       "folder again.\n",
+                       names[i]);
+        }
+    }
+    free(there);
+}
+
 static int dvd_open_assets(void)
 {
     char path[320];
@@ -281,6 +315,7 @@ static int dvd_open_assets(void)
     fst_size = (u32)size;
     installed_assets = 1;
     glue_log("dvd: installed assets, %u files\n", nent - 1);
+    check_movies();
     return 1;
 }
 

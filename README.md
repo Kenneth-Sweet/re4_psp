@@ -55,14 +55,27 @@ saving work. **The game has not been played from start to end**, so expect place
 
 5. **Play:** Game, Memory Stick, "Resident Evil 4 (PSP port)". Save at a typewriter.
 
-**Update:** do steps 2 to 4 with the new zip and copy over the old folder on the stick. Your saves (`PSP/GAME/RE4PSP/save.bin`) stay. You
-need nothing from the old release. Optional, to save time: move the old release's `build` folder into the new one before step 3; then
-only changed files are converted.
+**Update:** do steps 2 to 4 with the new zip and copy over the old folder on the stick. Your saves stay, but read
+[Your saves](#your-saves) before the first update. You need nothing from the old release. Optional, to save time: move the old release's
+`build` folder into the new one before step 3; then only changed files are converted.
+
+### Your saves
+
+All saves are in one folder of their own on the memory stick, `PSP/SAVEDATA/RE4PSPORT0000`. For an update you can delete `PSP/GAME/RE4PSP`
+and copy the new one. Backup, or another PSP: copy the `RE4PSPORT0000` folder.
+
+**Releases up to 26 December 2026 kept the save in the game's folder. For the first update after them, do not delete that folder:**
+
+1. Copy the new version over the old one.
+2. Start the game and open Load Game once. It takes the old save into the new folder. The old file stays as `PSP/GAME/RE4PSP/save.old`, as a backup.
+
+Folder already deleted or on another stick? Create `PSP/SAVEDATA/RE4PSPORT0000` and copy your old `save.bin` into it. If the new folder has a
+save, the game uses that one and leaves an old `save.bin` alone.
 
 ### Use GameCube saves
 
 `port/tools/gcsave.py` converts saves between the GameCube version (`.gci` files, as Dolphin uses them) and the PSP. Copy
-`PSP/GAME/RE4PSP/save.bin` from the memory stick to the computer first and keep a backup. Then, in the unpacked folder:
+`PSP/SAVEDATA/RE4PSPORT0000/save.bin` from the memory stick to the computer first and keep a backup. Then, in the unpacked folder:
 
 ```sh
 python3 port/tools/gcsave.py save.bin FILE.gci                  # GameCube to PSP: into the next free slot; then copy save.bin back
@@ -80,8 +93,8 @@ extras are not converted. Tested with the USA game in Dolphin and with saves of 
   the copy (copy again), or plugins that use memory (turn them off).
 - **Check the copy:** `cd` to the memory stick and run `shasum -c /path/to/build/psp/files.sha1 | grep -v OK$`. It prints nothing when
   every file is right.
-- **Not enough space on the stick:** the movies take 0.5 GB and are optional. Delete pairs of `NAME.pmf` and `NAME.vgs` in
-  `PSP/GAME/RE4PSP/disc/movie`.
+- **"Missing or incomplete: disc/movie/...":** most cutscenes are movies, so the game needs all of them. Copy the folder
+  `PSP/GAME/RE4PSP/disc/movie` again.
 
 ## Controls
 
