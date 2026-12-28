@@ -37,8 +37,8 @@ The fixes for the latest tester report come first, then the hotfixes of 26 and 2
 - **Speed:** what is hidden behind walls is no longer drawn, in every room (new files from the conversion). The waterfalls (r10c) run at 30 fps at the fence
   and at 28 behind the water, where it was 25. A little less work per frame in most rooms.
 
-Tested in the PPSSPP emulator and on a real PSP, room by room. Only in the emulator: the farm's shelves and the close look at items. For the
-tests of the rides, Leon could not die.
+Tested in the PPSSPP emulator and on a real PSP, room by room. Only in the emulator: the farm's shelves, the close look
+at items and the reinforcements at r11b. Not played: the castle lever (r204) and r21a on Easy. For the tests of the rides, Leon could not die.
 
 **Known:** the power switch does nothing while the game runs. Leave the game with the HOME button first.
 
