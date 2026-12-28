@@ -11,6 +11,7 @@ static struct re4_frame_stats swap_stats;
 /* last swap-to-swap interval (gx/render_options.inl nr_budget_frame: no draw-distance growth while under 30 fps) */
 static u32 swap_dt_us;
 extern u32 glue_shot_req;
+void occl_check_log(u32 shot);
 extern int glue_shot_user;
 extern u32 glue_shotf[16];
 extern int glue_shotf_n;
@@ -52,6 +53,7 @@ static void shot_write(void)
     char path[160];
     snprintf(path, sizeof path, "%sshot_%05u.tga", glue_root, glue_shot_req);
     SceUID f = sceIoOpen(path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
+    occl_check_log(glue_shot_req);
     glue_shot_req = 0;
     if (f < 0) {
         return;

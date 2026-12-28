@@ -29,6 +29,7 @@
 #include "framebuffer.h"
 #include "me.h"
 #include "occl_box.h"
+#include "ge_imm.h"
 
 /* VRAM offsets: map colour (32 KB) and z (16 KB) inside the main z buffer */
 #define OCC_FB RE4_FB_DEPTH
@@ -44,7 +45,7 @@ typedef struct {
 } OcclHead;
 typedef struct {
     f32 c[3], radius;
-    u32 first, count;
+    u32 first, count, work; /* the SMD work it is made of */
 } OcclChunk;
 
 static u8 *occluder_file; /* the room's file, user partition */
@@ -54,6 +55,49 @@ static int occ_room = -1, occ_mode = -1; /* mode: 0 off, 1 on, 2 dry */
 int re4_occl_dry;
 int re4_static_occl_dry;
 static u32 static_tested, static_hidden;
+/* occlcheck.txt (test): everything is drawn, and each box that counted as hidden too, in magenta with the depth test,
+ * over the finished scenery. Magenta on the screen: the test hides something in sight. */
+#define CHECK_BOXES 512
+static int check_on;
+static u32 check_count;
+static f32 check_view[3][4], check_box[CHECK_BOXES][6];
+static f32 camera_ty;
+/* the camera of a screenshot, for build/testkit's ray tracer */
+void occl_check_log(u32 shot)
+{
+    if (check_on) {
+        const f32(*v)[4] = check_view;
+        glue_log("occl check: shot %u view %.6f %.6f %.6f %.1f  %.6f %.6f %.6f %.1f  %.6f %.6f %.6f %.1f ty %.5f\n",
+                 shot, v[0][0], v[0][1], v[0][2], v[0][3], v[1][0], v[1][1], v[1][2], v[1][3], v[2][0], v[2][1],
+                 v[2][2], v[2][3], camera_ty / OCCL_WIDE);
+    }
+}
+void occl_check_draw(void)
+{
+    static const GeMode mode = {GE_NOBLEND, GE_Z_GE, GE_NOAT, GE_T_REPLACE, GE_NT};
+    static const u8 face[6][4] = {{0, 1, 3, 2}, {4, 5, 7, 6}, {0, 1, 5, 4}, {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 3, 7, 5}};
+    for (u32 i = 0; i < check_count; i++) {
+        const f32 *b = check_box[i], *z = check_view[2];
+        /* beside or behind the camera: the GE would smear it over the screen */
+        if (z[0] * b[0] + z[1] * b[1] + z[2] * b[2] + z[3] + fabsf(z[0]) * b[3] + fabsf(z[1]) * b[4] +
+                fabsf(z[2]) * b[5] >
+            -50.0f) {
+            continue;
+        }
+        GeVtx *v = ge_imm(&mode, GE_QUADS, 24, 0, 0);
+        for (int k = 0; k < 24; k++) {
+            int c = face[k / 4][k % 4];
+            ge_xf(v + k, check_view, b[0] + (c & 1 ? b[3] : -b[3]), b[1] + (c & 2 ? b[4] : -b[4]),
+                  b[2] + (c & 4 ? b[5] : -b[5]));
+            v[k].u = v[k].v = 0.0f;
+            v[k].c = 0xFFFF00FFu;
+        }
+    }
+    if (check_count) {
+        ge_imm_flush();
+    }
+    check_count = 0;
+}
 
 static u32 occ_map[OCCL_W * OCCL_H] __attribute__((aligned(64)));      /* GE copy of the target */
 static u8 occ_pyr[(OCCL_PYR + 63) & ~63] __attribute__((aligned(64))); /* ME pyramid */
@@ -104,7 +148,7 @@ static void occl_load(int room)
                          ? sceKernelAllocPartitionMemory(PSP_MEMORY_PARTITION_USER, "re4_occl", PSP_SMEM_Low, n, 0)
                          : -1;
     u8 *b = occluder_block >= 0 ? sceKernelGetBlockHeadAddr(occluder_block) : 0;
-    if (b && sceIoRead(f, b, n) == n && ((OcclHead *)b)->magic == 0x3243434F &&
+    if (b && sceIoRead(f, b, n) == n && ((OcclHead *)b)->magic == 0x3343434F &&
         sizeof(OcclHead) + ((OcclHead *)b)->nv * 8 + ((OcclHead *)b)->nchunks * sizeof(OcclChunk) <= (u32)n) {
         occluder_file = b;
         occluder_header = (OcclHead *)b;
@@ -201,6 +245,10 @@ static int occl_on(void)
             re4_static_occl_dry = 1;
             occ_mode = 2;
         }
+        if (occ_mode && glue_switch_present("occlcheck.txt")) {
+            check_on = 1;
+            occ_mode = 2;
+        }
         re4_occl_dry = occ_mode == 2;
         f = glue_switch_open("occldump.txt");
         if (f >= 0) {
@@ -249,6 +297,9 @@ void re4_occl_note(int room, const f32 v[3][4], const f32 proj11, u32 frame)
     camera_ty = proj11 > 0.01f ? OCCL_WIDE / proj11 : 1.0f;
 }
 
+int re4_scenery_there(u32 work); /* scroll.cpp */
+static u32 stat_gone, fx_hidden_all;
+static int scenery_tests, tests_on_frames;
 void *list_mem(int size); /* gx.c: sceGuGetMemory without its stall update */
 /* gx.c frame_begin, list open, before the clear: the depth pass from the predicted next camera */
 extern u32 ge_ext_gen;
@@ -267,6 +318,16 @@ void occl_pass(void *draw_fb)
     }
     /* the ME still reads the last map */
     if (map.stamp && *(volatile u32 *)((u32)occ_done | 0x40000000u) != map.stamp) {
+        return;
+    }
+    /* 3 s in which nothing was hidden: a map only in 12 of 64 frames until something is again. No old map meanwhile */
+    static u32 idle, hidden_before;
+    u32 hidden_now = re4_occl_hidden_n + fx_hidden_all;
+    idle = scenery_tests || hidden_now != hidden_before ? 0 : idle + 1;
+    hidden_before = hidden_now;
+    if (idle > 90 && (cam_frame & 63) >= 12) {
+        occ_pass_frame = cam_frame;
+        map.stamp = pass.stamp = 0;
         return;
     }
     f32 e[3];
@@ -351,7 +412,8 @@ void occl_pass(void *draw_fb)
     const u8 *vb = (const u8 *)(ch + occluder_header->nchunks);
     f32 ty = pass.ty, tx = ty * ((f32)OCCL_W / OCCL_H), ny = sqrtf(1.0f + ty * ty), nx = sqrtf(1.0f + tx * tx);
     const u8 *first = 0;
-    u32 count = 0;
+    u32 count = 0, work = ~0u;
+    int there = 0;
     for (u32 i = 0; i <= occluder_header->nchunks; i++) {
         int in = 0;
         if (i < occluder_header->nchunks) {
@@ -360,6 +422,14 @@ void occl_pass(void *draw_fb)
             f32 y = pass.r[1][0] * d[0] + pass.r[1][1] * d[1] + pass.r[1][2] * d[2];
             f32 z = -(pass.r[2][0] * d[0] + pass.r[2][1] * d[1] + pass.r[2][2] * d[2]);
             in = z > -r && z < pass.far + r && fabsf(x) - z * tx < r * nx && fabsf(y) - z * ty < r * ny;
+            if (in) { /* chunks of one work follow each other */
+                if (ch[i].work != work) {
+                    work = ch[i].work;
+                    there = re4_scenery_there(work);
+                    stat_gone += !there;
+                }
+                in = there;
+            }
         }
         const u8 *at = 0;
         if (in) {
@@ -472,8 +542,7 @@ int re4_occl_bone_hidden(const f32 p[3], f32 radius);
  * frame with the GE already idle (29.5 -> 26.6 fps, PSP, 2026-12-22). On from the first frame that waited over 3 ms for
  * the GE; off after `hold` frames without such a wait. When the wait is back soon after that, the tests were what kept
  * it away: twice as long next time. Characters are always tested: a hidden one also saves its skinning. */
-extern u32 ge_wait_total_us; /* gx/ge_command_list.inl */
-static int scenery_tests, tests_on_frames;
+extern u32 ge_wait_total_us;           /* gx/ge_command_list.inl */
 static void scenery_tests_update(void) /* once a frame */
 {
     static u32 last_us, quiet, off_frames, hold = 60;
@@ -511,6 +580,7 @@ int re4_occl_effect_hidden(const f32 v[3][4], const f32 c[3], f32 radius)
     fx_tested++;
     int r = re4_occl_usable(v) && re4_occl_bone_hidden(c, radius + 50.0f);
     fx_hidden += r;
+    fx_hidden_all += r;
     return r && !re4_occl_dry;
 }
 /* mesh_draw.inl: 1 while the scenery tests run this frame (scenery_tests_update): asked once per model, not per part */
@@ -699,6 +769,11 @@ int re4_occl_hidden(int room, const f32 v[3][4], const f32 c[3], const f32 h[3])
         return 0;
     }
     re4_occl_hidden_n++;
+    if (__builtin_expect(check_on, 0) && check_count < CHECK_BOXES) {
+        memcpy(check_view, v, sizeof check_view);
+        memcpy(check_box[check_count], c, 12);
+        memcpy(check_box[check_count++] + 3, h, 12);
+    }
     return 1;
 }
 
@@ -762,8 +837,9 @@ void occl_log(u32 frames)
                  (re4_occl_hidden_n - scen_hidden) / frames);
     }
     if (occ_mode > 0 && frames) {
-        glue_log("occl: scenery and effect tests on in %d of %u frames\n", tests_on_frames, frames);
-        tests_on_frames = 0;
+        glue_log("occl: scenery and effect tests on in %d of %u frames; models moved or gone, not used: %u a map\n",
+                 tests_on_frames, frames, stat_gone / (stat_passes ? stat_passes : 1));
+        tests_on_frames = stat_gone = 0;
     }
     if (occ_mode > 0 && frames && fx_tested) {
         glue_log("occl: effects per frame tested %u hidden %u\n", fx_tested / frames, fx_hidden / frames);

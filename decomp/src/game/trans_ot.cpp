@@ -363,6 +363,8 @@ static inline bool espRunFunc(void (*f)(void*))   // fx2: entries an ExecOt spri
 extern "C" u32 re4_r2off;
 void ModelBatchDraw();
 void ModelBatchReset();
+int ModelBatchEarly();
+extern "C" void glue_ge_go(void);   // PSP port: port/glue/gx/ge_command_list.inl
 int ExecOt(int type)
 {
     OtWork* w = &g_OtWork[type];
@@ -381,9 +383,16 @@ int ExecOt(int type)
             // PSP: two-pass render of a run of models (trans.cpp)
             if (p->data && p->func == (void (*)(void*)) ModelRender) {
                 OtData* q = p;
+                int early = 0;
                 ModelBatchReset();
                 for (; q && (!q->data || q->func == (void (*)(void*)) ModelRender); q = OTNX(q)) {
                     if (q->data && !ModelBatchAdd(q->data)) {
+                        break;
+                    }
+                    OtData* n = q->data ? OTNX(q) : 0;
+                    if (n && n->data && n->func == (void (*)(void*)) ModelRender && ModelBatchEarly()) {
+                        q = n;
+                        early = 1;
                         break;
                     }
                 }
@@ -397,6 +406,9 @@ int ExecOt(int type)
                     if (OTNX(p) == q) {
                         break;
                     }
+                }
+                if (early) {
+                    glue_ge_go();
                 }
                 if (!q) {
                     break;

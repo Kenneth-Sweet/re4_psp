@@ -4,10 +4,12 @@ static const f32 (*nr_shq_v)[4];
 static void nr_draw_shadow_quad(const void *texobj, const f32 v[3][4], f32 x, f32 y, f32 z, f32 size, f32 alpha);
 static void sun_shadow_pass(void);       /* sun_shadows.inl */
 static void character_shadow_pass(void); /* character_shadows.inl */
+void occl_check_draw(void);
 void nr_shadow_flush(void)
 {
     nr_billboard_flush();
     character_shadow_pass();
+    occl_check_draw(); /* occl.c, test */
     leaves_pass();
     sun_shadow_pass();
     if (!nr_shadow_queue_count) {

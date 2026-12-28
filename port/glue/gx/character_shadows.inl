@@ -503,6 +503,10 @@ static void csh_draw_map(const CharShadowMap *c, u32 tgt, int n, u32 seen)
         }
     }
     csh_soften(tgt, tgt + CSH_MAP * CSH_MAP * 2, n);
+    /* the map lies where the screen copy was (SHARED_MAP_BYTES): water drawn after it needs a new copy (r10c,
+     * 2026-12-26) */
+    efb_copy_owner = 0;
+    efb_copies_made++;
     /* back to the frame */
     sceGuEnable(GU_DITHER);
     sceGuDrawBufferList(RE4_FB_PSM, gx_draw_fb, RE4_FB_STRIDE);

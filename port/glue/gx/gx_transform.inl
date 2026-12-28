@@ -266,10 +266,3 @@ void GXProject(f32 x, f32 y, f32 z, const f32 m[3][4], const f32 *pm, const f32 
     *sy = v[3] / 2 + v[1] - wc * yc * v[3] / 2;
     *sz = v[5] + wc * zc * (v[5] - v[4]);
 }
-void GXPeekZ(u16 x, u16 y, u32 *z)
-{
-    GX_ENTER();
-    (void)x;
-    (void)y;
-    *z = 0xFFFFFF;
-}

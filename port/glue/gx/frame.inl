@@ -20,6 +20,7 @@ static void swap_now(void)
     t0 = sceKernelGetSystemTimeLow() - t0;
     gx_wait_us += t0;
     osd_ge_us += t0;
+    kick_adapt(t0);
     /* prof phase current at the swap wait */
     {
         u32 tg = *(volatile u32 *)0x00013FFCu;

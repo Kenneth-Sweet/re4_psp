@@ -10,6 +10,9 @@ static u8 haze_key[HAZE_KEY_BYTES] __attribute__((aligned(32))); /* stands for t
 static void haze_copy(const f32 box[4], int rows, const GeVtx *mask_grid, const u16 *index, int n)
 {
     int x0 = (int)box[0] & ~1, y0 = (int)box[1] & ~1, x1 = ((int)box[2] + 1) & ~1, y1 = ((int)box[3] + 1) & ~1;
+    /* at least 32 x 32: a scissor of a pixel or none hangs the PSP's GE (water that only touches the screen's edge) */
+    x0 = x0 > SCR_W - 32 ? SCR_W - 32 : x0, y0 = y0 > SCR_H - 32 ? SCR_H - 32 : y0;
+    x1 = x1 < x0 + 32 ? x0 + 32 : x1, y1 = y1 < y0 + 32 ? y0 + 32 : y1;
     int t0 = y0 * rows / SCR_H, t1 = y1 * rows / SCR_H;
     sceGuDrawBufferList(EFB_COPY_PSM, (void *)efb_copy_vram_offset, EFB_COPY_STRIDE);
     sceGuOffset(2048 - EFB_COPY_WIDTH / 2, 2048 - EFB_COPY_HEIGHT / 2);
@@ -123,7 +126,7 @@ void ge_imm_haze(const GeMode *m, const GeVtx grid[16], const f32 move[16][2], c
         return;
     }
     const TexObj *mk = mask;
-    if (mk && imm_bind(mk, 0, 1) < 0) {
+    if (mk && imm_bind(mk, 0, 1, 0) < 0) {
         mk = 0;
     }
     int additive = m->dst == GE_ONE;
@@ -171,7 +174,7 @@ void ge_imm_haze(const GeMode *m, const GeVtx grid[16], const f32 move[16][2], c
         g.src = GE_ZERO;
         g.dst = GE_F_ISA;
         ge_mode_set(&g);
-        imm_bind(mk, 0, 1);
+        imm_bind(mk, 0, 1, 0);
         sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
         sceGuDrawArray(GU_TRIANGLES, vt, n, index, dark);
     }
@@ -183,7 +186,7 @@ void ge_imm_haze(const GeMode *m, const GeVtx grid[16], const f32 move[16][2], c
     TexObj copy;
     memset(&copy, 0, sizeof copy);
     copy.img = haze_key;
-    if (imm_bind(&copy, 0, 0) > 0) {
+    if (imm_bind(&copy, 0, 0, 0) > 0) {
         sceGuDrawArray(GU_TRIANGLES, vt, n, index, add);
     }
     imm_draws += 4;

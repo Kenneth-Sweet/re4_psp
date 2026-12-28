@@ -154,7 +154,16 @@ static struct {
 static int vram_imm_warm(const u8 *src)
 {
     static u32 copy_frame = ~0u;
-    u32 i = ((u32)src >> 7 ^ (u32)src >> 13) & 63;
+    /* four rows to choose from, the least recently used one for a new texture: with one, two textures of a frame could
+     * share it and neither got warm, by where the room's data lay (r10c: 33.3 or 34.8 ms from run to run) */
+    u32 first = ((u32)src >> 7 ^ (u32)src >> 13) & 60, i = first;
+    for (u32 j = first; j < first + 4; j++) {
+        if (vi_warm[j].src == src) {
+            i = j;
+            break;
+        }
+        i = vi_warm[j].frame < vi_warm[i].frame ? j : i;
+    }
     if (vi_warm[i].src != src || vi_warm[i].frame + 4 < stat_frames) {
         vi_warm[i].src = src;
         vi_warm[i].uses = 0;
@@ -187,8 +196,10 @@ static const u8 *vram_imm(const u8 *src, u32 size)
     }
     /* Animated sheets (fire, smoke) bind the next frame each game frame: src moves by exactly the frame size, so this
      * cache never hits and every frame was a 16 KB uncached copy (r101 house: ~7 a frame, ~3 ms CPU). The GE samples
-     * those frames from RAM instead, like any other miss. noflipram.txt: copy them as before. */
-    if (vram_flip_ram) {
+     * those frames from RAM instead, like any other miss. Pictures that stay (warm) come first: r10c's mist, 32 binds a
+     * frame, lies one behind the other in memory and passed for an animation (2026-12-26).
+     * noflipram.txt: copy them as before. */
+    if (vram_flip_ram && !vram_imm_warm(src)) {
         for (int i = 0; i < 8; i++) {
             if (flip_next[i] == src) {
                 flip_next[i] = src + size;
@@ -205,10 +216,8 @@ static const u8 *vram_imm(const u8 *src, u32 size)
                 return src;
             }
         }
-        if (!vram_imm_warm(src)) {
-            vram_imm_flip++;
-            return src;
-        }
+        vram_imm_flip++;
+        return src;
     }
     u32 sz = (size + 511) & ~511u;
     if (sz > VI_SIZE) {
@@ -308,6 +317,12 @@ static void vram_tex_forget(const u8 *src)
     for (int i = 0; i < NVT; i++) {
         if (vt[i].src == src) {
             vt[i].src = 0;
+        }
+    }
+    for (int i = 0; i < 64; i++) {
+        if (vi[i].src == src) {
+            vi[i].src =
+                (const u8 *)1; /* no picture's address: the GE may still read this copy, its place stays taken */
         }
     }
 }
@@ -556,12 +571,10 @@ static const T4Tex *t4_find(const TexObj *t)
                 for (u32 i = 1; i <= n && i < 8; i++) {
                     total += ((u32)t->w >> i) * ((u32)t->h >> i) / 2;
                 }
-                /* not on the immediate path: its VRAM ring is reused within frames (mp is cached) and its GE copy needs
-                 * a 16-aligned src */
-                if (n && n < 8 && 68 + total <= sz && !vt_imm) {
+                if (n && n < 8 && 68 + total <= sz) {
                     /* +68: never 16-aligned, so the levels are dropped. vram_tex_any(src, total, 1) took them, neutral
                      * on r100 and the suspect of the dev_mip103 device freeze (r102 load): reverted until proven */
-                    const u8 *src = (const u8 *)b + 68, *p = vram_tex(src, total);
+                    const u8 *src = (const u8 *)b + 68, *p = vt_imm ? src : vram_tex(src, total);
                     if (p != src) {
                         mp = p;
                         nl = (u8)(1 + n);
@@ -662,6 +675,13 @@ static int tex_bind_native(const TexObj *t)
             ge_tex_mode(GU_PSM_T4, nl - 1, 1);
             tex_img(0, t->w, t->h, t->w, vram_tex(t->img, (u32)t->w * t->h / 2));
             const u8 *p = e->mp;
+            if (vt_imm && nl > 1) { /* the immediate path's ring changes: a RAM copy is the source (e->mpram) */
+                u32 total = 0;
+                for (int i = 1; i < nl; i++) {
+                    total += ((u32)t->w >> i) * ((u32)t->h >> i) / 2;
+                }
+                p = e->mpram ? vram_tex(p, total) : p;
+            }
             for (int i = 1; i < nl; i++) {
                 tex_img(i, t->w >> i, t->h >> i, t->w >> i, p);
                 p += ((u32)t->w >> i) * ((u32)t->h >> i) / 2;

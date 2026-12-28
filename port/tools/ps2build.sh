@@ -18,21 +18,22 @@ step() {                                # step NAME TEXT COMMAND...
   "$@" || { echo "FAILED: $text"; exit 1; }
   python3 $T/dataver.py done "$OUT" "$name" || exit 1
 }
-occluders() { python3 $T/lod_export.py ps2 build/lod_ps2 "st1/r101*" && python3 $T/pvs.py r101 --disc "$OUT" && python3 $T/occl.py r101 --disc "$OUT"; }   # baked rooms (runtime: pvs.c, occl.c)
+occluders() {                           # pvs.c (r101), occl.c (every room); from the disc image, by way of 800 MB of plain meshes
+  python3 $T/lod_export.py ps2 build/lod_ps2 all && python3 $T/pvs.py r101 --disc "$OUT" && python3 $T/occl.py all --disc "$OUT" && rm -rf build/lod_ps2/{meshes,tex}
+}
 [ ! -e "$OUT/.pak_writing" ] || rm -f "$OUT"/.converted "$OUT"/.done_{conv,shadows} "$OUT/.pak_writing"   # stopped while ge.pak was exchanged
 python3 $T/dataver.py check             # a developer's reminder only
 N=$(python3 $T/dataver.py todo "$OUT") || exit 1
-[ "$N" = 0 ] || rm -f "$OUT"/.done_{conv,gedup,cliptab,shadows}   # these three work on every converted file
-step occl     "pvs + occl r101" occluders &   # one core, needs only the disc image: beside the other steps
-occl=$!
+[ "$N" = 0 ] || rm -f "$OUT"/.done_{conv,gedup,cliptab,fxtrim,shadows}   # these work on every converted file
 step conv     "conv ps2: $N files" python3 $T/conv.py ps2 --out "$OUT" --strip --update   # --strip: without the original geometry beside the converted one
 step bgm      "bgm"      python3 $T/ps2bgm.py --out "$OUT"
 step events   "events"   python3 $T/ps2iso.py events --out "$OUT"
 step movies   "movies"   python3 $T/ps2iso.py movies --out "$OUT"
 step roominfo "roominfo" python3 $T/ps2roominfo.py "$OUT"
-wait $occl || exit 1
+step occl     "occluders" occluders
 step gedup    "gedup"    python3 $T/gedup.py "$OUT"
 step cliptab  "cliptab"  python3 $T/cliptab.py "$OUT"
+step fxtrim   "fxtrim"   python3 $T/fxtrim.py "$OUT"
 step shadows  "shadows"  python3 $T/shadowmesh.py "$OUT"
 echo "== $(LC_ALL=C date) index"; python3 $T/asset_index.py "$OUT" --rel-table build/gen/rel_table.c || exit 1
 echo "== $(LC_ALL=C date) DONE"

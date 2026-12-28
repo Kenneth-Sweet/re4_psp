@@ -78,7 +78,7 @@ int glue_dbg_flags(void)
             sceIoClose(fd);
             int interval = atoi(value);
             if (interval >= 1 && interval <= 120) {
-                kick_every = interval;
+                kick_every = kick_fixed = interval;
             }
             glue_log("gx: kick interval %d\n", kick_every);
         }

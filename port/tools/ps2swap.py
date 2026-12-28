@@ -205,6 +205,7 @@ def ps2_header(b):
 
 SOFT_MAX = 64 * 64       # gc_tpl: soft-alpha textures up to this many texels become RGBA8 (4 bytes a texel)
 SOFT_SHARE = 0.10        # ... when more than this share of texels has a partial alpha (16 < a < 240)
+FLAG_TWO_SIDED = 0x04000000     # BIN flag (unused by the game): the PS2 draws the back faces too (gx/mesh_draw.inl)
 FLAG_PS2_BAKED = 0x08000000     # BIN flag (unused by the game): PS2 baked vertex colours, 128 = 1.0 (gemodel col byte 2)
 
 
@@ -257,6 +258,7 @@ def ps2_mesh(b, g=None):
     if rigid:
         wts = {i: i for i in range(len(g.weights) if g else len(heads))}
     m_parts = []
+    sides = [0, 0]
     for rec, bones, batches in parts:
         tris = []
         for pal, verts in batches:
@@ -317,6 +319,8 @@ def ps2_mesh(b, g=None):
             for i in range(2, len(idx)):
                 if idx[i][2]:                                # ADC: strip restart, no triangle
                     continue
+                # the PS2's back-face test multiplies by this lane: +1 / -1 by strip parity, 0 = both sides are drawn
+                sides[(verts[i][0][3] if baked else verts[i][2][3]) == 0] += 1
                 a, bb, c = idx[i - 2], idx[i - 1], idx[i]
                 pa, pb, pc = a[1], bb[1], c[1]
                 u = (pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]); w = (pc[0] - pa[0], pc[1] - pa[1], pc[2] - pa[2])
@@ -355,13 +359,13 @@ def ps2_mesh(b, g=None):
             pr.verts = [(remap[0][v[0]], remap[1][v[1]], v[2], remap[2][v[3]]) for v in pr.verts]
     vtx, nrm, tex = ({k: remap[j][i] for k, i in dct.items() if i in remap[j]} for j, dct in enumerate((vtx, nrm, tex)))
     if g is None:
-        m = meshbin.Mesh(version=version, flags=flags | meshbin.FLAG_NRM_S8 | (FLAG_PS2_BAKED if baked else 0) | meshbin.FLAG_TEX_S16_CLR, shift=shift,
+        m = meshbin.Mesh(version=version, flags=flags | meshbin.FLAG_NRM_S8 | (FLAG_PS2_BAKED if baked else 0) | (FLAG_TWO_SIDED if sides[1] > sides[0] else 0) | meshbin.FLAG_TEX_S16_CLR, shift=shift,
                          n_tex=struct.unpack_from("<H", b, 2)[0], weight_palette_num=len(weights), weight_ext_num=0,
                          x8=0x50 if version == meshbin.VERSION_NEW else 0, heads=heads, vtx=inv(vtx), nrm=inv(nrm),
                          clr=clr_out, tex=inv(tex), weights=weights, parts=m_parts, blend_table=blend, flip_table=None,
                          shapes=None, fill=meshbin.FILL)
         return m
-    m = meshbin.Mesh(version=g.version, flags=g.flags | meshbin.FLAG_NRM_S8 | (FLAG_PS2_BAKED if baked else 0) | meshbin.FLAG_TEX_S16_CLR, shift=shift,
+    m = meshbin.Mesh(version=g.version, flags=g.flags | meshbin.FLAG_NRM_S8 | (FLAG_PS2_BAKED if baked else 0) | (FLAG_TWO_SIDED if sides[1] > sides[0] else 0) | meshbin.FLAG_TEX_S16_CLR, shift=shift,
                      n_tex=struct.unpack_from("<H", b, 2)[0], weight_palette_num=len(weights) if not rigid else g.weight_palette_num,
                      weight_ext_num=0, x8=g.x8, heads=g.heads, vtx=inv(vtx), nrm=inv(nrm), clr=clr_out,
                      tex=inv(tex), weights=weights, parts=m_parts, blend_table=g.blend_table, flip_table=g.flip_table,

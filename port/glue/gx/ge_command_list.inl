@@ -256,6 +256,7 @@ static void kick_flush(void)
         ge_step_after();
     }
 }
+void glue_ge_go(void) /* trans_ot.cpp: a frame's first pieces */ { kick_flush(); }
 static int ge_lighting_on, ge_light_count, ge_double_color;
 /* the texture as it is, for full-screen passes: the GE doubles colours here too when the last model draw left that on
  * (the contrast filter and the shadow maps came out up to twice as bright, frame by frame; r20e) */

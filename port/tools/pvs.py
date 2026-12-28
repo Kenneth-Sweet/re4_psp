@@ -17,6 +17,7 @@ height range, and every column under the character's box is a target the cell do
 File (little-endian): u32 'PVS1', u16 nx, u16 nz, f32 x0, f32 z0, f32 cell, u16 nbits, u16 nsets, u32 0, u32 0;
 cells[nz][nx] {s16 bit (-1: not a target), s16 set (-1: camera cell not baked), f32 ymin, ymax (target band),
 f32 cy0, cy1 (camera heights the bake covers)}; sets[nsets][(nbits + 31) / 32] u32 (bit b: target b visible)."""
+import glob
 import json
 import math
 import os
@@ -77,9 +78,9 @@ def rot(ang):
 
 
 def occluders(data, parts=False):
-    tris, used, skipped = [], 0, 0
+    tris, works, used, skipped = [], [], 0, 0
     for w in data["works"]:
-        if w["binofs"] is None:
+        if w["binofs"] is None or (parts and min(w["scale"]) <= 0):   # mirrored: its triangles face the other way
             continue
         key = viewpaths.NAMES.get((w["id"], w["binofs"]))
         if not key:
@@ -93,7 +94,10 @@ def occluders(data, parts=False):
         cut = viewpaths.CUTOUT.get(key[0], [])
         for n, p in enumerate(mesh["parts"]):
             masked = n < len(cut) and cut[n] > CUT_FRAC
-            if p.get("texture") and transparent(root, p["texture"]):
+            if transparent(root, p["texture"]) if p.get("texture") else parts:     # occl.py: no known picture, may be a wire fence
+                skipped += 1
+                continue
+            if parts and p["alpha"] < 255:            # see-through by its vertex colours (r210's polished floor)
                 skipped += 1
                 continue
             pos = np.array(p["pos"], float).reshape(-1, 3) @ M.T + T
@@ -102,6 +106,9 @@ def occluders(data, parts=False):
             cr = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
             area = 0.5 * np.linalg.norm(cr, axis=1)
             keep = area >= MIN_AREA
+            if masked and parts:
+                skipped += 1
+                continue
             if masked:   # ground layers blend through their masks over each other: keep only their floor triangles
                 # shortcut: assumes every masked floor has another layer (or nothing a character could stand in) below
                 # its holes; a see-through grate over a lower floor would hide that floor wrongly. Upgrade: union the layers.
@@ -110,9 +117,10 @@ def occluders(data, parts=False):
                     skipped += 1
                     continue
             tris.append(t[keep])
+            works.append(w["no"])
             used += 1
-    if parts:      # occl.py: one array a part
-        return tris, used, skipped
+    if parts:      # occl.py: one array a part, and the SMD work it belongs to
+        return tris, works, used, skipped
     t = np.concatenate(tris) if tris else np.zeros((0, 3, 3))
     return t.astype(np.float32), used, skipped
 
@@ -130,7 +138,8 @@ def room_data(room):
     """the room's .das data (viewpaths.load, cached in build/pvs_cache) or None; fills viewpaths.NAMES / CUTOUT"""
     viewpaths.ROOMDATA.clear(); viewpaths.NAMES.clear(); viewpaths.COUNT.clear(); viewpaths.CUTOUT.clear(); viewpaths.CUTSRC.clear()
     cache = os.path.join(ROOT, "build", "pvs_cache", room + ".pkl")   # the room's conversion (minutes) once
-    if os.path.isfile(cache):
+    newest = max(os.path.getmtime(f) for f in glob.glob(os.path.join(HERE, "*.py")))   # a cache older than a converter is stale (2026-12-26)
+    if os.path.isfile(cache) and os.path.getmtime(cache) > newest:
         data, names, cut = pickle.load(open(cache, "rb"))
         viewpaths.NAMES.update(names)
         viewpaths.CUTOUT.update(cut)

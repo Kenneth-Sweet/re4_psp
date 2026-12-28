@@ -16,7 +16,7 @@ typedef struct NrMesh {
     struct NrMesh *next;
     const void *d, *tpl, *atpl;
     GeometryHeader box; /* all parts: model-space box (lights_select) */
-    u8 frac, col, nrm, bad, skin, vc, dyn;
+    u8 frac, col, nrm, bad, skin, vc, dyn, two_sided /* ps2swap.py FLAG_TWO_SIDED */;
     /* hash of the model's texture-change table the fragments were built with */ /* vc: 0 not drawn yet, 1 vertex
                                                                                     colours, 2 plain (nr_plain) */
     u32 tchg;
@@ -85,6 +85,7 @@ typedef struct NrMesh {
         u32 color;
     } *specular;
     u16 nspecular;
+    u8 skin_rest; /* draws until the next test for hidden parts (skin_visibility.inl) */
     u8 *resident; /* per part and level: its vertices are in eDRAM (geometry_residency.inl) */
     u8 packet_seen;
 } NrMesh;

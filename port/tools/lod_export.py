@@ -22,19 +22,21 @@ import meshview  # noqa: E402
 
 def part_json(triples, idx, shift, vtx, clr, tex, s16):
     s = 1.0 / (1 << shift)
-    pos, uv, rgb, bone, key = [], [], [], [], []
+    pos, uv, rgb, bone, key, alpha = [], [], [], [], [], 255
     for ip, ic, it, inn in triples:
         x, y, z, b = struct.unpack_from("<hhhh", vtx, ip * 8)
         pos += [round(x * s, 3), round(y * s, 3), round(z * s, 3)]
         bone.append(b)
         rgb += list(clr[ic * 4:ic * 4 + 3]) if clr and ic * 4 + 4 <= len(clr) else [255, 255, 255]
+        if clr and ic * 4 + 4 <= len(clr):
+            alpha = min(alpha, clr[ic * 4 + 3])
         if it * 4 + 4 <= len(tex):
             a, c = struct.unpack_from("<hh" if s16 else "<HH", tex, it * 4)
             uv += [round(a / (256.0 if s16 else 32768.0), 5), round(c / (256.0 if s16 else 32768.0), 5)]
         else:
             uv += [0, 0]
         key.append([ip, ic, it, inn])
-    return {"pos": pos, "uv": uv, "rgb": rgb, "bone": bone, "pos_id": [k[0] for k in key], "attr_id": key, "idx": list(idx)}
+    return {"pos": pos, "uv": uv, "rgb": rgb, "alpha": alpha, "bone": bone, "pos_id": [k[0] for k in key], "attr_id": key, "idx": list(idx)}
 
 
 def export_all(img, out):

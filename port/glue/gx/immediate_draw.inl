@@ -15,8 +15,8 @@ u32 imm_fill[3];
 static u32 imm_draws, imm_verts, imm_texture_misses, imm_copies_skipped;
 
 /* binds texture t (mask mk, alpha from the texture when tcc) for immediate draws: 1, or -1 (no GE texture: skip the
- * draw) */
-static int imm_bind(const TexObj *t, const TexObj *mk, int tcc)
+ * draw). world: an effect in the room (its fog), not the HUD */
+static int imm_bind(const TexObj *t, const TexObj *mk, int tcc, int world)
 {
     if (!t || !t->img) {
         return -1;
@@ -44,11 +44,12 @@ static int imm_bind(const TexObj *t, const TexObj *mk, int tcc)
         }
     }
     static TexObj lt, lm;
-    static int ltcc = -1;
+    static int ltcc = -1, last_world;
     if (imm_tex_ok && words_equal(&lt, t, sizeof lt) && (mk ? words_equal(&lm, mk, sizeof lm) : !lm.img) &&
-        ltcc == tcc) {
+        ltcc == tcc && last_world == world) {
         return 1;
     }
+    bound_mip_levels = 1;
     vt_imm = 1; /* VRAM: the immediate path's own ring (vram_imm) */
     int okb = (mk && mk->img && tex_bind_pair(t, mk)) || tex_bind_native(t) || tex_bind_side(t);
     vt_imm = 0;
@@ -60,7 +61,10 @@ static int imm_bind(const TexObj *t, const TexObj *mk, int tcc)
     }
     sceGuEnable(GU_TEXTURE_2D);
     sceGuTexFunc(GU_TFX_MODULATE, tcc ? GU_TCC_RGBA : GU_TCC_RGB);
-    sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+    /* effects seen smaller than their picture read its smaller levels: r10c's mist is a 256 x 256 picture with two to
+     * six texels a pixel, all of them texture cache misses (2026-12-27) */
+    last_world = world;
+    sceGuTexFilter(world && bound_mip_levels > 1 ? GU_LINEAR_MIPMAP_NEAREST : GU_LINEAR, GU_LINEAR);
     sceGuTexWrap(t->ws == 0 ? GU_CLAMP : GU_REPEAT, t->wt == 0 ? GU_CLAMP : GU_REPEAT);
     sceGuTexScale((f32)t->w / pow2(t->w), (f32)t->h / pow2(t->h));
     sceGuTexOffset(0.0f, 0.0f);
@@ -287,7 +291,7 @@ static u32 sheet_color(u32 a, u32 b, f32 t)
     return r;
 }
 /* polygon p (n corners) cut by plane a.xyz + a.w >= 0 into o; corners out */
-#define SHEET_VERTS 12 /* 4 corners + 1 for each of the 7 planes at most */
+#define SHEET_VERTS 16 /* 8 corners (effect_trim.inl) + 1 for each of the 7 planes at most */
 static int sheet_cut(const GeVtx *p, int n, const f32 a[4], GeVtx *o)
 {
     int k = 0;
@@ -333,7 +337,16 @@ static int imm_outside(const GeVtx *v)
     return w < SHEET_NEAR || fabsf(proj[0][0] * v->x + proj[0][2] * v->z) > g ||
            fabsf(proj[1][1] * v->y + proj[1][2] * v->z) > g;
 }
-/* c: n corners (3 or 4) of a polygon that leaves the window: only what the screen shows of it */
+/* bits: the sides of the screen (2 % margin, as screen_cut) and the near plane a corner lies beyond; 32: outside the
+ * GE's window. Most strips of rain beside and behind the camera are beyond one side with all corners (r10c: 220 of 232,
+ * 3 ms of the CPU to cut them) */
+static inline int imm_side(const GeVtx *v, f32 kx, f32 cx, f32 ky, f32 cy)
+{
+    f32 w = -v->z, x = kx * v->x + cx * v->z, y = ky * v->y + cy * v->z, m = 1.02f * w, g = IMM_GUARD * w;
+    return (x < -m) | (x > m) << 1 | (y < -m) << 2 | (y > m) << 3 | (w < SHEET_NEAR) << 4 |
+           (w < SHEET_NEAR || fabsf(x) > g || fabsf(y) > g) << 5;
+}
+/* c: n corners (3 to 8) of a polygon that leaves the window: only what the screen shows of it */
 static void imm_draw_cut(const GeVtx *c, int n, int vt)
 {
     GeVtx p[SHEET_VERTS], o[SHEET_VERTS];
@@ -345,6 +358,22 @@ static void imm_draw_cut(const GeVtx *c, int n, int vt)
     }
     GeVtx *v = ge_vmem((u32)n * sizeof *v);
     memcpy(v, o, (u32)n * sizeof *v);
+    sceGuDrawArray(GU_TRIANGLE_FAN, vt, n, 0, v);
+}
+#include "effect_trim.inl"
+static void imm_draw_polygon(const GeVtx *p, int n, int vt)
+{
+    for (int i = 0; i < n; i++) {
+        if (imm_outside(p + i)) {
+            imm_draw_cut(p, n, vt);
+            return;
+        }
+    }
+    if (vpool_used + (u32)n * sizeof *p + 64 > VP_CAP) {
+        return;
+    }
+    GeVtx *v = ge_vmem((u32)n * sizeof *v);
+    memcpy(v, p, (u32)n * sizeof *v);
     sceGuDrawArray(GU_TRIANGLE_FAN, vt, n, 0, v);
 }
 static void imm_draw_quads(const GeVtx *v, int quads, int vt)
@@ -370,7 +399,8 @@ static void imm_batch_flush(void)
     }
     ge_mode_set(&imm_batch.m);
     if (imm_batch.tex) {
-        if (imm_bind(&imm_batch.t, imm_batch.mask ? &imm_batch.k : 0, 1) < 0) {
+        if (imm_bind(&imm_batch.t, imm_batch.mask ? &imm_batch.k : 0, 1,
+                     projection_type == 0 && imm_batch.m.fl & GE_FOG) < 0) {
             return;
         }
         /* bit 16 of the command: colour doubling */
@@ -387,9 +417,29 @@ static void imm_batch_flush(void)
     }
     int cut = cut_on && projection_type == 0, done = 0;
     if (imm_batch.prim == GE_QUADS) {
+        const TrimTexture *trim =
+            imm_batch.tex && !imm_batch.mask && trim_can(&imm_batch.m, &imm_batch.t) ? trim_find(&imm_batch.t) : 0;
+        const f32 kx = proj[0][0], cx = proj[0][2], ky = proj[1][1], cy = proj[1][2];
         for (int i = 0; cut && i + 3 < n; i += 4) { /* in order: blended quads must stay behind each other */
             const GeVtx *q = imm_batch.v + i;
-            if (imm_outside(q) || imm_outside(q + 1) || imm_outside(q + 2) || imm_outside(q + 3)) {
+            int a = imm_side(q, kx, cx, ky, cy), b = imm_side(q + 1, kx, cx, ky, cy),
+                c = imm_side(q + 2, kx, cx, ky, cy), d = imm_side(q + 3, kx, cx, ky, cy);
+            if (a & b & c & d & 31) { /* not on the screen */
+                imm_draw_quads(imm_batch.v + done, (i - done) / 4, vt);
+                done = i + 4;
+                continue;
+            }
+            GeVtx o[8];
+            int corners = trim && trim_on ? trim_quad(trim, q, o) : -1;
+            if (corners >= 0) {
+                imm_draw_quads(imm_batch.v + done, (i - done) / 4, vt);
+                done = i + 4;
+                if (corners) {
+                    imm_draw_polygon(o, corners, vt);
+                }
+                continue;
+            }
+            if ((a | b | c | d) & 32) {
                 imm_draw_quads(imm_batch.v + done, (i - done) / 4, vt);
                 imm_draw_cut(q, 4, vt);
                 done = i + 4;
@@ -623,12 +673,12 @@ static void imm_report(void)
     }
     if (imm_draws || imm_texture_misses) {
         glue_log("imm: per frame %u draws %u verts, fill 3D %u px 2D %u px, %u over 1/4 screen, %u skipped (EFB "
-                 "copy, sky fill), %u folded into the clear, %u particles capped, %u quads cut, EFB copies %u | no GE texture %u "
+                 "copy, sky fill), %u folded into the clear, %u particles capped, %u quads cut, EFB copies %u | no GE "
+                 "texture %u "
                  "(120 frames)\n",
                  imm_draws / 120, imm_verts / 120, imm_fill[0] / 120, imm_fill[1] / 120, imm_fill[2] / 120,
                  imm_copies_skipped / 120, imm_draws_folded / 120, imm_draws_capped / 120, imm_cut_count / 120,
-                 efb_copies_made,
-                 imm_texture_misses);
+                 efb_copies_made, imm_texture_misses);
     }
     efb_copies_made = 0;
     imm_draws_folded = imm_draws_capped = imm_cut_count = 0;

@@ -150,6 +150,7 @@ static u8 channel_material_source[4] = {1, 1, 1, 1}, channel_lighting_on[4], cha
 #include "gx/leaves.inl"
 #include "gx/water_ripples.inl"
 #include "gx/scenery_lights.inl"
+#include "gx/skin_visibility.inl"
 #include "gx/mesh_draw.inl"
 #include "gx/specular.inl"
 #include "gx/refraction.inl"

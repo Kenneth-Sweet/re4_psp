@@ -13,8 +13,9 @@ extern u32 Specular[9][8];         /* trans.cpp: GXTexObj */
 #define SPECULAR_TEXTURES 5        /* in core.das */
 int specular_bump = 1;             /* specular.txt, second number: 0 smooth */
 #define SPECULAR_BUMP_DIST 2500.0f /* a model further away shines without the bump: it takes two draws more */
-#define SPECULAR_LEAN 9.0f         /* grey of a typical bump of the GameCube's pictures (6 to 13 on Leon) */
-const f32 (*nr_specular_mat)[4];   /* trans.cpp: cModel mat, 0 = the matrix drawn with */
+#define SPECULAR_FAINT 16        /* of 255: weaker shine without the bump, the patches would differ by less than that */
+#define SPECULAR_LEAN 9.0f       /* grey of a typical bump of the GameCube's pictures (6 to 13 on Leon) */
+const f32 (*nr_specular_mat)[4]; /* trans.cpp: cModel mat, 0 = the matrix drawn with */
 static u32 specular_models, specular_parts, specular_frame;
 
 /* the model's shiny parts; called once when it is built */
@@ -243,8 +244,22 @@ static void specular_draw(const NrMesh *m, const void *pal, const f32 pm[3][4], 
     ge_clut = 0;
     for (u32 q = 0; q < m->nspecular; q++) {
         const struct NrSpecular *s = &m->specular[q];
-        int id = s->tex | s->own << 8, marked = bump && s->bump != 0xFF && specular_bump_mark(m, s, pal);
-        if (bump && s->bump != 0xFF) {
+        if (pal && s->part < 32 && skin_hidden >> s->part & 1) {
+            continue;
+        }
+        u32 color = specular_on == 3 ? 0xFFFFFFu : nr_specular_color ? nr_specular_color : s->color, c = 0, most = 0;
+        for (int k = 0; k < 3; k++) {
+            f32 v = (color >> (8 * k) & 0xFF) * strength;
+            u32 b = (u32)((v > 255.0f ? 255.0f : v) * fade);
+            c |= b << (8 * k);
+            most = b > most ? b : most;
+        }
+        if (most < 3) {
+            continue;
+        }
+        int bumpy = bump && s->bump != 0xFF && most >= SPECULAR_FAINT;
+        int id = s->tex | s->own << 8, marked = bumpy && specular_bump_mark(m, s, pal);
+        if (bumpy) {
             bound = -1; /* the mark bound the bump picture */
         }
         if (id != bound) {
@@ -273,7 +288,6 @@ static void specular_draw(const NrMesh *m, const void *pal, const f32 pm[3][4], 
         /* the normal at the highlight of the pictures 0 to 2, 0.21 above the middle */
         f32 up = 0.21f / half, facing = up < 0.95f ? sqrtf(1.0f - up * up) : 0.3f;
         facing = facing < 0.95f ? facing : 0.95f;
-        u32 color = specular_on == 3 ? 0xFFFFFFu : nr_specular_color ? nr_specular_color : s->color, c = 0;
         if (lit && ge_light_count > 2) {
             f32 sum[3] = {ge_ambient & 0xFF, ge_ambient >> 8 & 0xFF, ge_ambient >> 16 & 0xFF};
             specular_light(&down, &viewer, up, facing, sum);
@@ -282,10 +296,6 @@ static void specular_draw(const NrMesh *m, const void *pal, const f32 pm[3][4], 
                 a |= (u32)(sum[k] > 255.0f ? 255.0f : sum[k]) << (8 * k);
             }
             sceGuAmbient(a);
-        }
-        for (int k = 0; k < 3; k++) {
-            f32 v = (color >> (8 * k) & 0xFF) * strength;
-            c |= (u32)((v > 255.0f ? 255.0f : v) * fade) << (8 * k);
         }
         sceGuBlendFunc(GU_ADD, GU_FIX, GU_FIX, c, 0xFFFFFFu);
         for (int side = 0; side <= marked; side++) {
@@ -318,8 +328,9 @@ static void specular_draw(const NrMesh *m, const void *pal, const f32 pm[3][4], 
     ge_ambient = 0x12345678u;
     ge_diff_bad = 1;
     if (stat_frames >= specular_frame + 120) {
-        glue_stat("specular: per frame %.1f models, %.1f parts\n", specular_models / 120.0f, specular_parts / 120.0f);
-        specular_models = specular_parts = 0;
+        glue_stat("specular: per frame %.1f models, %.1f parts; skinned parts off the screen %.1f\n",
+                  specular_models / 120.0f, specular_parts / 120.0f, skin_parts_hidden / 120.0f);
+        specular_models = specular_parts = skin_parts_hidden = 0;
         specular_frame = stat_frames;
     }
 }

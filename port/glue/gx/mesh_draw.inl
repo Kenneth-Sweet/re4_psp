@@ -168,7 +168,7 @@ static inline __attribute__((always_inline)) void nr_submit_skin(const NrMesh *m
     u32 last_state = ~0u;
     for (u32 i = 0; i < m->np; i++) {
         const GeometryEntry *e = m->ent[i];
-        if (!e) {
+        if (!e || (i < 32 && skin_hidden >> i & 1)) {
             continue;
         }
         if (last_state != m->state_id[i]) {
@@ -406,6 +406,7 @@ static NR_COLD void nr_dump_part(const NrMesh *m, u32 i, int level, f32 k)
              h[0], h[1], h[2]);
 }
 
+static int refraction_now; /* refraction.inl */
 /* a part's state and triangles. A render target's picture goes between the two: after them it came too late, and water
  * kept its own plain texture (r333, 2026-12-25) */
 static inline void nr_part_call(const NrMesh *m, u32 part, u32 list)
@@ -466,7 +467,8 @@ static inline __attribute__((always_inline)) void nr_draw_part(NrMesh *m, u32 i,
         part_box(m, i)->seen = geometry_stamp(level);
     }
     u32 list = NR_LEVELS * i + level;
-    if (draw->last_state == m->state_id[i] || __builtin_expect(target_shown == TARGET_REFRACTION, 0)) {
+    if (draw->last_state == m->state_id[i] ||
+        __builtin_expect(target_shown == TARGET_REFRACTION && refraction_now > 0, 0)) {
         sceGuCallList(m->draw[list]);
     } else {
         nr_part_call(m, i, list);
@@ -606,11 +608,11 @@ static int nr_submit_rigid(NrMesh *m, const f32 mv[3][4], f32 depth, f32 k)
     return crown;
 }
 
-static void specular_draw(const NrMesh *m, const void *pal, const f32 pm[3][4], f32 depth);       /* specular.inl */
-static void refraction_draw(NrMesh *m, const f32 pm[3][4], const f32 mv[3][4], f32 depth, f32 k); /* refraction.inl */
+static void specular_draw(const NrMesh *m, const void *pal, const f32 pm[3][4], f32 depth); /* specular.inl */
+static void refraction_draw(NrMesh *m, const f32 mv[3][4], f32 depth, f32 k);               /* refraction.inl */
 extern int refraction_on;
-static int nr_draw_run(const f32 v[3][4], const f32 pm[3][4], const f32 mv[3][4], const void *d, const void *tpl,
-                       const void *atpl, u32 color, int scale, const void *pal)
+static int nr_draw_sides(const f32 v[3][4], const f32 pm[3][4], const f32 mv[3][4], const void *d, const void *tpl,
+                         const void *atpl, u32 color, int scale, const void *pal)
 {
     (void)d;
     (void)tpl;
@@ -685,7 +687,7 @@ static int nr_draw_run(const f32 v[3][4], const f32 pm[3][4], const f32 mv[3][4]
     dl_matrices(m->frac);
     f32 k = power_of_two(-m->frac), depth = nr_culled_depth;
     if (__builtin_expect(target_shown == TARGET_REFRACTION, 0)) {
-        refraction_draw(m, pm, mv, depth, k);
+        refraction_draw(m, mv, depth, k);
         nr_culled_mesh = refraction_on == 2 ? 0 : m; /* the water itself comes next (2, test: it does not) */
         return 1;
     }
@@ -720,6 +722,7 @@ static int nr_draw_run(const f32 v[3][4], const f32 pm[3][4], const f32 mv[3][4]
         nr_billboard_draw(m, m->bb, mv, vcol, color, s, dbl);
         nr_billboard_tris_saved += m->billboard_tris;
     } else if (pal) {
+        skin_visibility(m, pal, mv, depth, far);
         nr_submit_skin(m, pal, far);
     } else {
         /* occlusion (occl.c): placed models, not effects */
@@ -797,6 +800,20 @@ static int nr_draw_run(const f32 v[3][4], const f32 pm[3][4], const f32 mv[3][4]
 static int nr_near_character(const f32 mv[3][4], f32 depth)
 {
     return depth >= -450.0f && depth < near_plane_min + 450.0f && fabsf(mv[0][3]) <= 1000.0f;
+}
+/* a model the PS2 draws from both sides (coats, hair, leaves, most enemies): the caller's culling is off meanwhile */
+static int nr_draw_run(const f32 v[3][4], const f32 pm[3][4], const f32 mv[3][4], const void *d, const void *tpl,
+                       const void *atpl, u32 color, int scale, const void *pal)
+{
+    int both = nr_culled_mesh && nr_culled_mesh->two_sided && nr_state_native && (model_state_cull & 3);
+    if (both) {
+        sceGuDisable(GU_CULL_FACE);
+    }
+    int r = nr_draw_sides(v, pm, mv, d, tpl, atpl, color, scale, pal);
+    if (both) {
+        sceGuEnable(GU_CULL_FACE);
+    }
+    return r;
 }
 static void sun_shadow_record(NrMesh *m, const f32 pm[3][4], const f32 mv[3][4]); /* sun_shadows.inl */
 int nr_draw(const f32 v[3][4], const f32 pm[3][4], const f32 mv[3][4], const void *d, const void *tpl, const void *atpl,
@@ -890,6 +907,9 @@ void nr_draw_run_model(const f32 v[3][4], const f32 pm[3][4], const f32 mv[3][4]
     static u32 run_color; /* 0: that of a model with lights */
     const u32 tint = lit || lights ? 0 : color | 0xFF000000u;
     NrMesh *m = mesh;
+    if (m->two_sided) {
+        cull = 0;
+    }
     frame_begin();
     imm_leave();
     int same = gu_list->current == run_end && run_cull == cull;

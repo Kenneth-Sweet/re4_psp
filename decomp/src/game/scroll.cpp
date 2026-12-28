@@ -372,6 +372,24 @@ void smxInit(cObj* obj, cSmxWork* w)
     }
 }
 
+#ifdef RE4_PSP
+// Port (port/glue/occl.c): does the placed model `work` stand where the room's file put it, whole and opaque? Only then it hides others.
+extern "C" int re4_scenery_there(u32 work)
+{
+    if (pSmd == NULL || work >= (u32) nScrWork || work >= pSmd->nModel || DpfFlagChk(pG, DPF_SCR)) {
+        return 0;
+    }
+    cObj* o = scrTbl[work];
+    const cSmdWork* w = pSmd->getWorkPtr(work);
+    if (o == NULL || o->kindid != 2 || (o->be_flag & 7) != 7 || o->pParent != NULL || (StaFlagChk(pG, STA_SUSPEND) && !(o->be_flag & 0x800)) || w->MotId != 0xFF) {
+        return 0;
+    }
+    const cModelInfo* mi = o->pModelInfo;
+    return mi != NULL && mi->blend_mode == 0 && mi->color[3] == 0xFF && memcmp(&o->pos, &w->Pos, sizeof(Vec)) == 0 &&
+           memcmp(&o->ang, &w->Ang, sizeof(Vec)) == 0 && memcmp(&o->scale, &w->Scale, sizeof(Vec)) == 0;
+}
+#endif
+
 // TPL `no` of the current SMD.
 void* SmdGetTplPtr(int idx)
 {

@@ -379,7 +379,25 @@ static const u8 ge_onoff_reg[22] = {0x22, 0x23, 0,    0x24, 0x21, 0x1D, 0x20, 0x
 #define sceGuEnable(s) GE_ONOFF(s, 1, sceGuEnable)
 #define sceGuDisable(s) GE_ONOFF(s, 0, sceGuDisable)
 /* The first draw always kicks. Submission A/Bs can vary the following batches. */
-static int kick_every = 6;
+/* draws between two hand-overs to the GE inside a phase (glue_prof_mark hands over anyway). Few hand-overs save up to 2
+ * ms a frame: the working GE slows the CPU's memory (r101 house, PSP, 2026-12-22). But then the GE starts late, and
+ * where it has the most work the frame waits for it (r10c's waterfall: 10 ms, PSP, 2026-12-26). So: early for the next
+ * second after a frame that waited. */
+#define KICK_LATE 120
+#define KICK_EARLY 6
+static int kick_every = KICK_LATE, kick_fixed /* kick.txt */, kick_early_frames;
+static void kick_adapt(u32 wait_us)
+{
+    if (kick_fixed) {
+        return;
+    }
+    if (wait_us > 6000) { /* 3000 also took single frames of r103, which then had more late ones */
+        kick_early_frames = 30;
+    } else if (kick_early_frames) {
+        kick_early_frames--;
+    }
+    kick_every = kick_early_frames ? KICK_EARLY : KICK_LATE;
+}
 int glue_pose_skip = 1;  // PS2 off-screen pose skip (motion.cpp); noposeskip.txt turns it off
 u32 glue_pose_skipped, glue_pose_full, glue_pose_stale_drawn, glue_pose_late;
 static int kick_hold, kick_draw_count;

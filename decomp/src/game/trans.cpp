@@ -1320,18 +1320,18 @@ extern "C" void nr_model_done(void);
 extern "C" int nr_weapon_light;   // port/glue/gx/mesh_draw.inl
 int LightWeaponScale(cModel* pMod);   // trans_lit.cpp
 extern "C" void nr_refraction_mix(int opacity);
-extern "C" int nr_refraction(int pow);   // port/glue/gx/refraction.inl
+extern "C" int nr_refraction(int pow, int target, const f32 mv[3][4]);   // port/glue/gx/refraction.inl
 // PSP: water that refracts on the GameCube (shaderSetup: RefractShaderSetup): the background, bent, before the water's own draw.
 // Returns the opacity the water itself has over it (0..255)
 static u32 refractBackground(cModel* m, cModelInfo* info, const Mtx pm, const Mtx mv, int cull, const void* pal)
 {
     if (m->Shader_type != 2 || m->Refract_ratio == 0xFF || (info->be_flag & 4) || pal || StaFlagChk(pG, STA_THERMO_GRAPH)
-        || StaFlagChk(pG, STA_PROC_SHD_TEX) || !nr_refraction(m->Refract_pow)) {
+        || StaFlagChk(pG, STA_PROC_SHD_TEX) || !nr_refraction(m->Refract_pow, targetNo(info), mv)) {
         return 0xFF;
     }
     nr_model_state(1, cull, 0);
     nr_draw(pG->Camera.v_mat, pm, mv, info->model_addr, info->tpl_addr, info->pAddTpl, 0xFFFFFFFF, 4, 0);
-    nr_refraction(0);
+    nr_refraction(0, -1, 0);
     nr_model_state(m->z_mode, cull, -1);
     return m->Refract_ratio;
 }
@@ -1345,7 +1345,7 @@ static int NatModelRender(cModel* m)
     int scale = (int) ((g == 0 || g == 1 ? re4_cs_fac[g] : g == 5 ? 1.0f : g == 6 ? 2.0f : 0.5f) * 4.0f);   // PS2 calc_src_col
     nr_weapon_light = LightWeaponScale(m);
     // PSP: GE state, no GX setters
-    int cull = DbgFlagChk(pG, DBG_BACK_CLIP) ? 1 : m->CullMode == 0 ? 1 : m->CullMode == 1 ? 2 : 0;
+    int cull = DbgFlagChk(pG, DBG_BACK_CLIP) ? 1 : m->CullMode == 0 ? 1 : 0;
     nr_model_state(m->z_mode, cull, -1);
     int drawn = 0, lit = 0, sk;
     nr_set_texchg(m->pTexChg ? m->pTexChg->tbl : 0, m->pTexChg ? m->pTexChg->num : 0);
@@ -1450,7 +1450,17 @@ static u8 nb_l[NB_LB] __attribute__((aligned(16)));
 static int nb_nm, nb_ni, nb_cur;
 static u32 nb_nl, nb_nlr;   // nb_nlr: light bytes reserved for the models whose lights nb_lights_all computes
 static int nb_proj;   // pass D: the run's projection is on (pass A set it; only a whole-model draw changes it). r2off 0x80000: per model (old)
-void ModelBatchReset() { nb_nm = nb_ni = nb_cur = 0; nb_nl = nb_nlr = 0; nb_proj = 0; }
+#define NB_CARRY 8
+static cModel* nb_carry[NB_CARRY];   // models the piece before left for this one (ModelBatchEarly)
+static int nb_ncarry, nb_ncarried, nb_seen;
+int ModelBatchAdd(void* pm_);
+void ModelBatchReset()
+{
+    nb_nm = nb_ni = nb_cur = 0; nb_nl = nb_nlr = 0; nb_proj = 0; nb_seen = 0;
+    nb_ncarried = nb_ncarry;
+    nb_ncarry = 0;
+    for (int i = 0; i < nb_ncarried; i++) ModelBatchAdd(nb_carry[i]);
+}
 
 static inline int nb_sk(cModel* m, cModelInfo* info, cModelData* d)
 {
@@ -1699,6 +1709,53 @@ static int nb_class(const NbMod* r)   // 0 solid, 1 cut-out, 2 stays in its plac
     }
     return sky || !late ? 0 : m->kindid == 2 && r->mode == 0 && cut && solid && !clear ? 3 : 1;
 }
+// PSP port: the GE had nothing to do for 3 ms a frame, while pass A went through all models before the first draw (r10c,
+// 2026-12-27). So a frame's first models are drawn in growing pieces. The order stays nb_order's: solid models go first
+// anyway, up to a model that stays in its place all is settled, and the cut-out ones after it wait for the next piece
+// (nb_carry). 1 = draw what is queued now; another model must follow. r2off 0x80000000: off.
+extern "C" unsigned glue_gx_frame(void);
+int ModelBatchEarly()
+{
+    static u32 frame;
+    static int want;
+    static u8 wait[NB_CARRY];
+    static int nwait, shown;
+    if (nb_seen == 0) {
+        nwait = shown = 0;
+        if (frame != glue_gx_frame()) {
+            frame = glue_gx_frame();
+            want = (re4_r2off & 0x80000000) || glue_order_off ? 0 : 4;
+        }
+    }
+    if (!want) {
+        return 0;
+    }
+    for (; nb_seen < nb_nm; nb_seen++) {
+        int c = nb_class(&nb_m[nb_seen]);
+        if (c == 3 || (c == 1 && nwait == NB_CARRY)) {
+            want = 0;
+            return 0;
+        }
+        if (c == 1) {
+            wait[nwait++] = (u8) nb_seen;
+            continue;
+        }
+        if (c == 2) nwait = 0;
+        shown += nb_m[nb_seen].mode != 1;
+    }
+    if (shown < want) {
+        return 0;
+    }
+    want = want < 32 ? want * 2 : 0;
+    for (int i = 0; i < nwait; i++) {
+        NbMod* r = &nb_m[wait[i]];
+        nb_carry[i] = r->m;
+        r->mode = 1;
+        r->lit = -2;
+    }
+    nb_ncarry = nwait;
+    return 1;
+}
 static f32 nb_back(const NbMod* r)
 {
     // water first, as on the PS2 (r221): a grating drawn before it keeps the dry ground in its soft edges
@@ -1753,12 +1810,13 @@ void ModelBatchDraw()
         }
         nb_order();
     }
-    int last = nb_cur + 1 >= nb_nm;
+    int more = nb_cur == 0 ? nb_ncarried : 0;   // these have no call of their own
+    int last = nb_cur + 1 + more >= nb_nm;
     do {
         int e = nb_ord[nb_cur++];
         nr_part_phase = e >> 8;
         nb_draw(e & 0xFF);
-    } while (last && nb_cur < nb_nord);
+    } while ((last || more-- > 0) && nb_cur < nb_nord);
     nr_part_phase = 0;
 }
 static inline int nb_scale(const cModel* m)   // PS2 calc_src_col, x 4
@@ -1791,7 +1849,7 @@ static void nb_draw(int e)
         }
         nr_near_shadow = q->shadow;
         nr_draw_run_model(pG->Camera.v_mat, q->pm, q->mv, q->mesh, q->info->colorWord,
-                          DbgFlagChk(pG, DBG_BACK_CLIP) ? 1 : m->CullMode == 0 ? 1 : m->CullMode == 1 ? 2 : 0, r->run ? 0 : r->self, q->depth, lit, r->run == 1 ? q->lights : 0);
+                          DbgFlagChk(pG, DBG_BACK_CLIP) ? 1 : m->CullMode == 0 ? 1 : 0, r->run ? 0 : r->self, q->depth, lit, r->run == 1 ? q->lights : 0);
         nr_near_shadow = 1;
         if (lit) {
             glue_model_end(1);
@@ -1811,7 +1869,7 @@ static void nb_draw(int e)
     }
     int scale = nb_scale(m);
     nr_weapon_light = LightWeaponScale(m);
-    int cull = DbgFlagChk(pG, DBG_BACK_CLIP) ? 1 : m->CullMode == 0 ? 1 : m->CullMode == 1 ? 2 : 0;
+    int cull = DbgFlagChk(pG, DBG_BACK_CLIP) ? 1 : m->CullMode == 0 ? 1 : 0;
     nr_set_texchg(m->pTexChg ? m->pTexChg->tbl : 0, m->pTexChg ? m->pTexChg->num : 0);
     nr_pvs_cur = 0;
     if (re4_occl_dry && re4_pvs_frame == pG->Frame_cnt) {

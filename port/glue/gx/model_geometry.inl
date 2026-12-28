@@ -156,6 +156,8 @@ typedef struct GeometryEntry {
     const SkinHeader *sk; /* GE skin batches (flags 0x10) */
     /* the box's 8 corners (GE BBOX in mesh blocks), lazily, freed with the entry */
     s16 *bbv;
+    void *skin_boxes; /* skin_visibility.inl, freed with the entry */
+    int skin_boxes_tried;
     struct GeometryEntry *next;
     /* a compact GE-skinned entry drawn rigidly (be_flag 0x4000 models): the same sidecar entry in full
      * (gx/model_renderer.inl geometry_rigid_twin)
@@ -257,6 +259,7 @@ static void dl_free_all(void)
             free(e->lidx);
             free(e->lgrp);
             free(e->bbv);
+            free(e->skin_boxes);
             free(e);
             e = n;
         }

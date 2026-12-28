@@ -63,17 +63,21 @@ void glue_render_target_copy(u32 no, const void *buffer, int clamp)
 }
 /* the target the models drawn from here on show, -1: their own textures */
 void nr_show_target(int no) { target_shown = no >= 0 && render_targets[no].texels ? no : -1; }
+static NR_COLD void target_texture(int no)
+{
+    int wrap = render_targets[no].clamp ? GU_CLAMP : GU_REPEAT; /* the GE has no mirroring */
+    ge_tex_mode(GU_PSM_5650, 0, 0);
+    sceGuTexImage(0, TARGET_SIZE, TARGET_SIZE, TARGET_SIZE, render_targets[no].texels);
+    sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+    sceGuTexWrap(wrap, wrap);
+    sceGuTexFlush();
+}
 /* after a part's state list (nr_state_call) */
 static NR_COLD void target_bind(void)
 {
     if (target_shown == TARGET_REFRACTION) {
         refraction_bind();
-        return;
+    } else {
+        target_texture(target_shown);
     }
-    int wrap = render_targets[target_shown].clamp ? GU_CLAMP : GU_REPEAT; /* the GE has no mirroring */
-    ge_tex_mode(GU_PSM_5650, 0, 0);
-    sceGuTexImage(0, TARGET_SIZE, TARGET_SIZE, TARGET_SIZE, render_targets[target_shown].texels);
-    sceGuTexFilter(GU_LINEAR, GU_LINEAR);
-    sceGuTexWrap(wrap, wrap);
-    sceGuTexFlush();
 }

@@ -71,6 +71,7 @@ static NrMesh *nr_find_mesh(const void *d, const void *tpl, const void *atpl, in
     m->tpl = tpl;
     m->atpl = atpl;
     m->skin = skin;
+    m->two_sided = (*(const u32 *)((const u8 *)d + 0x20) & 0x04000000u) != 0;
     m->tchg = nr_texchange_hash;
     m->next = nr_mesh_table[hh];
     nr_mesh_table[hh] = m;
