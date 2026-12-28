@@ -13,7 +13,7 @@ renderer the port uses instead of the game's own. `port/tools/link.py` compiles 
 | `thread.c` | GameCube threads, semaphores and their strict priorities on PSP threads |
 | `io.c` | display sync, buttons and scripted input (`input.txt`), the GameCube's audio memory (ARAM) |
 | `dvd.c` | disc access: opens the converted files, finds model and texture data in `ge.pak` |
-| `card.c` | the memory card as one file, `save.bin` |
+| `card.c` | the memory card as one file, `PSP/SAVEDATA/RE4PSPORT0000/save.bin` |
 | `sdkmath.c` | the SDK's matrix and vector functions, many on the VFPU |
 | `memmap.c` | writes a memory map to the log when an allocation fails |
 | `glue.h` | declarations shared by these files |
@@ -37,6 +37,7 @@ they cannot be compiled alone. Separate `.c` files would cost speed: the compile
 | `model_renderer` | the renderer for all 3D models: its data and tables. The next six parts belong to it |
 | `mesh_cache`, `mesh_build` | finds the mesh of a model; records its GE commands once |
 | `mesh_culling`, `mesh_draw`, `guard_band_clipper` | the work per frame: view test, drawing, cutting very large parts |
+| `skin_visibility`, `effect_trim` | skip characters' parts off the screen; cut mist to the visible part of its picture |
 | `foot_shadows`, `billboards` | foot shadows; flat stand-ins for far models (off by default) |
 | `render_options`, `debug_switches` | triangle budget; switch files |
 | `on_screen_display`, `screenshot`, `profiler`, `debug_probes`, `mesh_debug`, `ge_list_dump` | numbers on the screen, pictures, time measurement, debugging |
@@ -45,7 +46,8 @@ they cannot be compiled alone. Separate `.c` files would cost speed: the compile
 |---|---|
 | `ge_imm.h` | a faster way to draw 2D and effects, called directly by changed game code |
 | `framebuffer.h`, `skin_packets.h` | video memory layout; prepared command packets for characters |
-| `occl.c`, `pvs.c` | skip what is hidden behind walls: at run time, and from precomputed tables |
+| `occl.c` | skips what is hidden behind walls, in every room. Test: `occlcheck.txt` paints wrongly hidden boxes magenta |
+| `pvs.c` | the same from a precomputed table, r101 only |
 
 **Media Engine** (the PSP's second CPU)
 

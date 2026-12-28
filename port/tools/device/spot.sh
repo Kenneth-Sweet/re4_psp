@@ -1,5 +1,5 @@
 #!/bin/bash
-# One boot of a snapshot straight to the r101 house slow spot (CULLING.md), averages of the lines at the spot.
+# One boot of a snapshot straight to the r101 house slow spot (docs/culling.md, local), averages of the lines at the spot.
 # usage: spot.sh SNAPSHOT TAG [switch=value ...]     e.g. spot.sh occ11 off kick.txt=24 nooccl.txt=
 # SPOT="ROOM 101 x y z rot" overrides the place; SHOT=1 takes a screenshot after the measured window.
 # SAMP=frame (a multiple of 120): the PC sampler for the 20 s after it -> build/run/samp_TAG.txt; END must be later than that.
@@ -45,7 +45,8 @@ L=build/run/spot_$T.log; cp "$D/log.txt" "$L"
 [ -n "$SHOT" ] && { $P -n -e "scrshot host0:/run/spot_$T.bmp" >/dev/null 2>&1; sips -s format png "build/run/spot_$T.bmp" --out "build/run/spot_$T.png" >/dev/null; rm -f "build/run/spot_$T.bmp"; }
 for _ in $(seq 90); do grep -aq 'me: worker exit' "$D/log.txt" 2>/dev/null && break; sleep 1; done
 LEFT=0
-grep -aq 'me: worker exit' "$D/log.txt" || { LEFT=4; echo "$T did not leave, $(date)" > $STUCK; echo "$T: the game did not leave by itself, the next reset may hang: do not start another run"; }
+grep -aq 'me: worker exit' "$D/log.txt" || { LEFT=4; $P -n -e exprint | tr -d '\r' | grep -E 'Exception|EPC|Address|BadV|ra:' | sed "s/^/$T: /"; # a crash looks like a hang in the log
+  echo "$T did not leave, $(date)" > $STUCK; echo "$T: the game did not leave by itself, the next reset may hang: do not start another run"; }
 rm -f "$D/input.txt" "${S[@]}"
 if [ -n "$SAMP" ] && [ -s build/cpusamp.bin ]; then
   cp build/cpusamp.bin "build/run/samp_$T.bin"; echo "$B" > "build/run/samp_$T.base"

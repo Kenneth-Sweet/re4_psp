@@ -15,6 +15,7 @@
 #include "atari.h"
 #include "embox.h"
 #include "global.h"
+#include "game.h"
 #include "scheduler.h"
 #include "sce_sys.h"
 #include "sce_at.h"
@@ -24,6 +25,7 @@
 #include "item.h"
 #include "embarrel.h"
 #include "emtorch.h"
+#include "em_dm_val.h"
 #include "esp.h"
 #include "espgen.h"
 #include "light.h"
@@ -405,7 +407,8 @@ static void shoot_targets(void *near)
     }
     SceExit();
 }
-// starter E:N: every N frames one line per living Ganado: list number, place, routine, distance to Leon
+// starter E:N: every N frames a line for Leon, Ashley and each living Ganado: list number, place, routine, distance to
+// Leon
 static void trace_on(void *n)
 {
     s_trace = (int)n;
@@ -416,6 +419,20 @@ static void trace()
 {
     glue_log("trace: %u leon %.0f %.0f %.0f life %d kept %08x alive %d\n", pG->Frame_cnt, pPL->pos.x, pPL->pos.y,
              pPL->pos.z, pG->pl_life, *(u32 *)(RoomData.getRoomSavePtr(pG->room_id) + 4), SceCountEmAlive(0x10, 0x20));
+    const CAMERA_POINT &cam = pG->Camera.param;
+    glue_log("trace: %u camera %.0f %.0f %.0f at %.0f %.0f %.0f fov %.0f leon r %x %x %x %x yaw %.2f\n", pG->Frame_cnt,
+             cam.Campos.x, cam.Campos.y, cam.Campos.z, cam.Target.x, cam.Target.y, cam.Target.z, cam.Fovy, pPL->r_no_0,
+             pPL->r_no_1, pPL->r_no_2, pPL->r_no_3, pPL->ang.y);
+    if (pSUB) {
+        glue_log("trace: %u ashley %.0f %.0f %.0f yaw %.2f r %x %x %x flags %08x\n", pG->Frame_cnt, pSUB->pos.x,
+                 pSUB->pos.y, pSUB->pos.z, pSUB->ang.y, pSUB->r_no_0, pSUB->r_no_1, pSUB->r_no_2,
+                 (unsigned)pSUB->be_flag);
+        const Vec &d = pSUB->pList->world, &l = pPL->pList->world;  // drawn place, seen from Leon's
+        glue_log("trace: %u ashley drawn %.0f %.0f %.0f leon %.0f %.0f %.0f on %.0f %.0f %.0f\n", pG->Frame_cnt, d.x,
+                 d.y, d.z, l.x, l.y, l.z, pSUB->pEmCatch ? pSUB->pEmCatch->pList->world.x : 0,
+                 pSUB->pEmCatch ? pSUB->pEmCatch->pList->world.y : 0,
+                 pSUB->pEmCatch ? pSUB->pEmCatch->pList->world.z : 0);
+    }
     for (int i = 0; i < (int)EmMgr.getArrayNum(); i++) {
         cEm *em = EmMgr.fastAt(i);
         if (em->isAlive() && em->id == 0x42 && em->r_no_1 == 9) {  // thrown dynamite
@@ -430,6 +447,53 @@ static void trace()
                      em->hp, sqrtf(x * x + z * z), em->Character, ganado && ((cEm10 *)em)->ckFindPL(),
                      ganado && ((cEm10 *)em)->ckBombFire());
         }
+    }
+}
+// starter 13:N: from now on a villager who has hacked at the cable car (r10f) for N frames gets a real pistol shot, and
+// so do the trucks of r30f from where Leon stands
+static int s_roof;
+static void guard_roof(void *n)
+{
+    s_roof = (int)n;
+    SceExit();
+}
+static void shoot_roof()
+{
+    static int since;
+    cEm *em = 0;
+    for (int i = 0; i < (int)EmMgr.getArrayNum() && !em; i++) {
+        cEm *e = EmMgr.fastAt(i);
+        if (e->isAlive() && *(void **)e == _ZTV5cEm10 + 2 && e->r_no_0 == 1 && e->r_no_1 == 0x56 && e->r_no_2 == 7) {
+            em = e;
+        }
+    }
+    if (pG->room_id == 0x30F) {
+        for (int i = 0; i < (int)EmMgr.getArrayNum(); i++) {
+            cEm *e = EmMgr.fastAt(i);
+            const float x = e->pos.x - pPL->pos.x, z = e->pos.z - pPL->pos.z;
+            if (e->isAlive() && e->id == 0x4D && s_read % 8 == 0 && x * x + z * z < 25000.0f * 25000.0f) {
+                Vec from = pPL->pos, to = e->pos;
+                from.y += 1500.0f;
+                to.y += 1500.0f;
+                Vec hit, nrm,
+                    end = {to.x * 1.5f - from.x * 0.5f, to.y * 1.5f - from.y * 0.5f, to.z * 1.5f - from.z * 0.5f};
+                TARGET_WK list[20];
+                u32 attr, wall = EatMgr.hitCheck(&from, &to, &hit, &nrm, 0, 0x400000);
+                u32 n = GetWepTargetList2(&from, &end, list, 1, &hit, &nrm, &attr, 2, 0);
+                u32 shot = PlWepHitCheck2(pPL, &from, &end, 2, 0, 0.0f);
+                glue_log("scene: truck shot from %.0f mm: %d, first %x, wall %x, taken %x, damage %d\n",
+                         sqrtf(x * x + z * z), shot, n ? list[0].pEm->id : 0, wall, e->dmg.m_Flag,
+                         GetWepDmVal(e, 2, 1));
+            }
+        }
+    }
+    since = em ? since + 1 : 0;
+    if (since >= s_roof && since % 15 == 0) {
+        Vec to = em->pList->world, from = to;
+        from.x -= 1500.0f;
+        to.x += 1500.0f;
+        u32 shot = PlWepHitCheck2(pPL, &from, &to, 2, 0, 0.0f);
+        glue_log("scene: roof shot at em %02x: %d taken %x\n", em->emset_no, shot, em->dmg.m_Flag);
     }
 }
 // starter 10:N: the Media Engine to the firmware and back N times, as every movie does once
@@ -673,6 +737,24 @@ static void hit_things(void *)
     glue_log("hits: r%03x done, %d of %d broken\n", pG->room_id, broken, seen);
     SceExit();
 }
+// starter 14:MASK (hex): Leon's death as a room's script makes it: 1 = his life is gone, 2 = the room's effects EE,
+// 100 = through the camera cut CC (MASK = CCEE000 | bits)
+static void script_death(void *mask)
+{
+    u32 m = (u32)mask;
+    if (m & 0x100) {
+        CamCtrl.CutCall(m >> 20);
+    }
+    if (m & 2) {
+        EstSet(0, -1, 0, 0, EFF_ROOM, m >> 12 & 255, 0, ESP_CORE_KIND_NONE, 0, 0);
+    }
+    SceSleep(30);
+    if (m & 1) {
+        pG->pl_life = 0;
+    }
+    DiedemoExec(0, 0);
+    SceExit();
+}
 static void hide_enemy(void *);
 static TaskFunc starter()
 {
@@ -694,6 +776,8 @@ static TaskFunc starter()
            : s_call[s_next] == 16 ? swap_me
            : s_call[s_next] == 17 ? area_flags
            : s_call[s_next] == 18 ? story_flag
+           : s_call[s_next] == 19 ? guard_roof
+           : s_call[s_next] == 20 ? script_death
                                   : (TaskFunc)((char *)re4_scene_base + (int)s_call[s_next]);
 }
 static void state(const char *what);
@@ -1010,6 +1094,20 @@ static void state(const char *what)
         what, pG->room_id, s_read, pPL->pos.x, pPL->pos.y, pPL->pos.z, pG->Stop_flg, pG->Status_flg[0], pG->Rno0,
         pG->Rno1, (int)(s16)pG->pl_life, (unsigned)sceKernelTotalFreeMemSize() >> 10,
         (unsigned)sceKernelMaxFreeMemSize() >> 10);
+    if (pG->Rno0 !=
+        3) {  // room change: the collision pieces still point into the last room's freed memory (PSP crash 2026-12-27)
+        return;
+    }
+    // a collision piece that was not loaded (r30f's had other numbers on the PS2): Ashley jitters, Leon falls or stands
+    // in the air
+    cEm *who[2] = {(cEm *)pPL, (cEm *)pSUB};
+    for (int i = 0; i < 2; i++) {
+        cEm *em = who[i];
+        if (em && fabsf(SatMgr.getFloor(&em->pos, 0, 600.0f, 100000.0f, 0) - em->pos.y) > 1000.0f) {
+            glue_log("scene: NO FLOOR r%03x under %s %.0f %.0f %.0f\n", pG->room_id, em == pPL ? "leon" : "ashley",
+                     em->pos.x, em->pos.y, em->pos.z);
+        }
+    }
 }
 // a stray write once turned the texture count of Leon's body from 8 into 10 (r120, PSP crash 2026-12-23)
 static inline int in_ram(const void *p) { return ((u32)p & 3) == 0 && (u32)p >= 0x08800000 && (u32)p < 0x0C000000; }
@@ -1045,6 +1143,9 @@ extern "C" unsigned re4_scene_test(unsigned read_no)
         check_tpl(read_no);
         if (s_trace && read_no % s_trace == 0) {
             trace();
+        }
+        if (s_roof) {
+            shoot_roof();
         }
     }
     static int quiet, push, was, tries, dead;

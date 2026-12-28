@@ -28,9 +28,11 @@ Every script explains its arguments in the comment at its top. Run them from the
 | `avconv.py`, `pmf.py` | movies |
 | `ps2roominfo.py` | the table of rooms |
 | `gemodel.py`, `strips.py`, `cliptab.py` | models as GE geometry: distance versions, triangle strips, cells for clipping |
+| `fxtrim.py` | outlines of mist and smoke pictures, so that their empty edges are not drawn |
 | `shadowmesh.py` | one small mesh per character for its cast shadow |
 | `texconv.py`, `quant.py` | textures and palettes in GE formats |
-| `pvs.py`, `pvsrast.c`, `occl.py`, `lod_export.py` | what is hidden from where |
+| `occl.py`, `lod_export.py` | the walls of every room as simple shapes, for hiding what is behind them; `lod_export.py` makes the plain meshes for it |
+| `pvs.py`, `pvsrast.c` | r101 only: a table of what is hidden from where |
 | `gedup.py`, `asset_index.py` | pack all geometry and palettes into `ge.pak`; the list of files |
 | `bake.py`, `unindex_rigid.py` | helpers of `gemodel.py` |
 | `billboards.py`, `bbbake.py`, `hybrid.py`, `viewpaths.py`, `meshview.py` | flat stand-ins for far models (off by default) and a viewer |
@@ -42,7 +44,7 @@ Every script explains its arguments in the comment at its top. Run them from the
 | `setup.sh`, `run.sh` | set up PPSSPP on a Mac; build, start the game and take screenshots |
 | `roomsweep.sh`, `roomcmp.py` | every room at the places of the PS2 pictures, 4 PPSSPPs at once; the list of the rooms that differ most |
 | `pprun.sh` | one scripted PPSSPP run (`input.txt` pad script, switch files) in a folder of its own: log and pictures in `build/pp/` |
-| `checks/` | unit tests, each a program of its own |
+| `checks/` | unit tests, each a program of its own. `flags.py` and `spawns.py` compare each room's story flags and scripted enemies with the PS2 version's room code |
 | `tour.py`, `rooms.py`, `doors.py`, `walkpaths.py`, `walkspot.py` | visit rooms one after the other; lists of rooms, doors and places a player can reach |
 | `device/` | the same on a real PSP over USB (PSPLink): `snap.sh` makes a test build, `devrun.sh` runs and measures it, `sweep.py` visits every room, `stick.py` copies a package |
 | `mac/` | screenshot helpers |

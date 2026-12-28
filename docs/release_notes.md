@@ -1,23 +1,54 @@
 # What is new
 
-**Second hotfix of 26 December 2026.** Its two fixes come first, then the hotfix of 25 December, then everything since 23 December.
+The fixes for the latest tester report come first, then the hotfixes of 26 and 25 December, then everything since 23 December.
 
 ## How to update
 
-- **To get both fixes:** convert your disc with this zip, then copy the result over the old one on the memory stick. To save time, move the
-  `build` folder of your last release into this one first: then only changed files are converted. You can also start without it. All steps:
-  [README](https://github.com/bruder-grimm/re4_psp#readme).
-- **You play release 6a0a6c7, 03e24f0 or 4ff86d6 and only want the freeze fixed:** do not convert. Copy `EBOOT.PBP` and `re4.prx` from
-  `prebuilt/link/stub` in this zip to `PSP/GAME/RE4PSP` on the memory stick, over the old ones. The armor stays see-through.
+- **Do not delete the old `PSP/GAME/RE4PSP` folder this time: your save is in it.** Copy the new version over it, start the game and open Load Game once.
+  The save then moves to `PSP/SAVEDATA/RE4PSPORT0000`. From then on you can delete and replace the game's folder.
+  [More](https://github.com/bruder-grimm/re4_psp#your-saves)
+- **Convert your disc again with this zip.** Without it the clothes, hair and leaves below stay as they were. To save time, move the `build`
+  folder of your last release into this one first: then only changed files are converted. You can also start without it. Then copy the
+  result over the old one on the memory stick. All steps: [README](https://github.com/bruder-grimm/re4_psp#readme).
+- **The movies are required now.** Most cutscenes are movies. If one is missing or cut short, the game says which one and stops, instead of
+  showing an empty scene.
 
-Your saves stay in every case.
+## New in this version
+
+- **The oncoming truck (r30f)** can be stopped: shoot it before it hits you. Four pistol shots are enough, as on the PS2. Before, the port was much less forgiving here.
+- **"You are dead" with a black screen:** the Continue menu was there but could not be seen. It shows now, in every room.
+- **Story events and enemies** follow the PS2 version in more rooms: reinforcements after the ambush at r11b, enemies on the island (r405, r406), one
+  group in the castle (r204), a door (r20d), and lamps you can shoot (r301, r406).
+- **Cable car (r10f):** Leon and Ashley stay in the car and get off on solid ground, down and up. Before, they could end up in another part
+  of the map or in mid-air.
+- **Ashley on the bulldozer (r30f)** no longer jumps around. The cause, wrong numbers for parts of the walls and floors, is fixed in every place that
+  had it (r209, r30f, r320 and the rolling boulders).
+- **Opened shelves and boxes in the farm (r104)** are shown open when you come back.
+- **Button prompts** after a cutscene no longer count down before you can see them, for example the one after the first chapter.
+- **Lake monster:** the crosshair for the harpoon always shows.
+- **Merchant:** the inside of the jacket and the hood is there. The same goes for all clothes, hair and leaves that are seen from both sides.
+- **Lamps** no longer shine through walls. **Storms:** no strange shadows on the ground when lightning strikes.
+- **Waterfalls (r10c):** no wrong patch in the water from some angles.
+- **Close look at items:** size and position as on the PS2 for 12 more items.
+- **Raising a gun, the bow or the knife** blends in over three frames, as in the original, instead of jumping.
+- **PSP menu:** the game has an icon and a short video there, made from your own disc.
+
+- **A freeze while a room loads** is fixed. It could happen when a message was still open.
+- **Speed:** what is hidden behind walls is no longer drawn, in every room (new files from the conversion). The waterfalls (r10c) run at 30 fps at the fence
+  and at 28 behind the water, where it was 25. A little less work per frame in most rooms.
+
+Tested in the PPSSPP emulator and on a real PSP, room by room. Only in the emulator: the farm's shelves and the close look at items. For the
+tests of the rides, Leon could not die.
+
+**Known:** the power switch does nothing while the game runs. Leave the game with the HOME button first.
 
 ## New on 26 December
 
 - **Bulldozer ride (r30f):** the game no longer freezes at the second truck, when enemies jump off the bulldozer.
 - **Body armor:** Leon's armor is solid again. It was see-through and made holes in everything behind it.
+- **Saves have their own folder,** `PSP/SAVEDATA/RE4PSPORT0000`, where the PSP keeps saves of all games.
 
-Both were tested in the PPSSPP emulator, not on a PSP. For the test of the whole ride, Leon could not die and the trucks broke by themselves.
+Tested in the PPSSPP emulator and on a real PSP. For the test of the whole ride, Leon could not die.
 
 ## New on 25 December
 
@@ -63,6 +94,7 @@ The hotfix of 25 December was tested in the PPSSPP emulator, not on a PSP. No di
 
 Measured on a PSP-2000:
 
+- **Waterfalls (r10c):** 30 fps at the fence in front of them, it was 27. Behind the water 28, it was 25.
 - **Village walk:** 29.6 fps, with the far view open and all the new effects. The new shine costs about 1.5 ms of it.
 - **Castle hall with the water (r208), with enemies:** 29 fps, measured before the shine was added. It was about 20.
 - **Tower (r227), with enemies:** 28.5 fps, also before the shine. It was 19 to 25.

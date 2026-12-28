@@ -4,7 +4,12 @@ The single list of open defects. A line goes away only after a check on a real P
 
 ## Picture
 
-- Leon's armor was see-through, with holes in everything behind it (user, 2026-12-26). Fixed in the converter, solid in PPSSPP (`em/pl09`, `st1/r100` converted again); PSP check open.
+- Tester's report of 2026-12-26, fixed the same day, checked in PPSSPP and on the PSP: Merchant's jacket invisible from inside (all two-sided models), lamp glare
+  through walls (r10f), crosshair missing at the lake monster, wrong patch in the waterfalls (r10c), dark shapes on the ground at lightning (r118).
+- The lake monster looks "a bit off" (tester, 2026-12-26): not identified, it looks whole in PPSSPP. A picture is needed.
+- "Some inventory models break" (tester, 2026-12-26): no fault found; sizes and positions of 12 items corrected. A picture or the item's name is needed.
+- PSP cost not measured: two-sided models, a new screen copy for each refracting model, crosshairs outside the limit of 160 effects.
+- Leon's armor was see-through, with holes in everything behind it (user, 2026-12-26). Fixed in the converter, solid in PPSSPP and on the PSP (r312, 2026-12-26; `em/pl09`, `st1/r100` converted again).
 - r31c: a dark rectangle flickered at the fort. Fixed 2026-12-23 (PPSSPP): every drawing area not starting at the top left corner reached too
   far, into the picture on display. It may also explain other one-frame artifacts and r208's flicker. On the PSP r31c runs at 29.9 fps with it;
   the picture there still to be looked at.
@@ -58,6 +63,12 @@ The single list of open defects. A line goes away only after a check on a real P
 
 ## Speed (target: 33.3 ms of CPU per frame, 30 fps)
 
+- Draws go to the GE in batches of 120 instead of 6 (`kick.txt` = 6: as before) since 2026-12-26. It saved up to 2 ms a frame in r101's house on
+  2026-12-22; other rooms not measured. Compare r101, r103 and r208 on the PSP before a release.
+
+- r10c at the waterfalls, 2026-12-27: 30 fps at the fence (x 82871 z 36471), 28 fps or 35.6 ms behind the water (x 63375 z 39931; it was 39.7 ms). The GE has 31 ms
+  of work there and stands still for 4 to 5 ms, waiting for the CPU. Next: cull the models while the CPU waits for the last frame (devlog 2026-12-27).
+
 Measured on a PSP-2000, 2026-12-19:
 
 - r101 look view (binoculars) 25 fps, 39 ms. r31c 24 to 28; r10d 24 to 30.
@@ -72,8 +83,20 @@ Ganados 29.6 (2 %), r103 29.8 (1 %), r107 29.9 (0.5 %), r208 with enemies 29.0 (
 
 ## Game, sound, memory
 
+- r30f, the oncoming truck killed Leon every time (user, 2026-12-28): our room code had the GameCube's rules. Now the PS2's: the truck takes 500 damage, 4 pistol shots.
+  Seen on the PSP. After any death or 2D screen with a wide camera, the Continue menu was there but invisible (2D layer in front of the near plane); fixed for all screens, seen on the PSP.
+- Room scripts compared with the PS2's (`port/tools/checks/flags.py`, `spawns.py`, 2026-12-28): missing flags in r20d, r21b, r11b; missing or extra enemies in r11b, r204, r405, r406;
+  the lamps of r301 and r406 could not be shot. Fixed. The lever of r204 and r21a on Easy were not played.
+- r11c, the siege with Luis: 9 enemies at once; the PS2 has 5 at most, in two groups. Open.
+- The power switch does nothing while the game runs: the game holds memory that sleep would lose, so it blocks sleep. Leave the game with HOME. Open.
+- r10f cable car (positions read from the stack), r30f Ashley jittering, r209, r320, boulders (pieces of the collision had the GameCube's numbers), tester and
+  user, 2026-12-26. Fixed; both cable car
+  directions and the whole r30f ride to r315 pass in PPSSPP and on the PSP (2026-12-26).
+- Prompts right after a cutscene ran out before they were seen (tester, 2026-12-26). Fixed for every prompt; on the PSP with a stalled movie 55 of 60 frames are left, 29 before.
 - r30f froze on the bulldozer at the second truck (user, 2026-12-26): enemies jumping off it played the room's route table as a motion. Fixed in the code,
-  the ride goes on in PPSSPP; PSP check open.
+  the ride goes on in PPSSPP and on the PSP.
+- Saves moved to `PSP/SAVEDATA/RE4PSPORT0000` (2026-12-26), with a PARAM.SFO so that the PSP's menu lists them. Taking over an old save, saving and loading
+  work in PPSSPP and on the PSP's memory stick; open: whether the PSP's menu lists the folder.
 - Not played from start to end in one go. Each door was taken by itself (PPSSPP), cutscenes and prompts one by one.
 - The PSP restarted by itself once at the start of r332's scene r332s20 (2026-12-23). Not repeated in the next run. Cause unknown.
 - The PSP crashed after the intro's movies (r120). Fixed 2026-12-23; PSP: three movies, then control in r100, clean exit.
@@ -260,7 +283,7 @@ PPSSPP only, watch for them on the PSP:
 Checked on the PSP:
 
 - Saving: the PSP refused the system's save utility (80110388) while the game said "Save Successful". Saves are now the file
-  `save.bin` in the game's folder. Save and load screens no longer freeze; Yes / No prompts take up and down.
+  `save.bin`, written without it (since 2026-12-26 in `PSP/SAVEDATA/RE4PSPORT0000`). Save and load screens no longer freeze; Yes / No prompts take up and down.
 - White haze in r205, invisible barrel pieces in r227.
 - Flat stand-ins for far models (halos, smears, visible edges in r109, r227, r50d, r200) are gone.
 

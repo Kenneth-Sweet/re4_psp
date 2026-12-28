@@ -212,6 +212,7 @@ static void re4_test_fresh(void *)
     if (re4_test_story >= 0) {
         ScfFlagOn(pG, re4_test_story);
         StaFlagOn(pG, STA_SUB_ASHLEY);
+        PlSetCostume();  // the jacket goes with the story
     }
     char nodeath[4];
     if (glue_switch_text("nodeath.txt", nodeath, sizeof nodeath)) {  // Leon cannot die (hits)
@@ -248,8 +249,9 @@ extern "C" void re4_test_pose(unsigned read_no)
     for (EM_LIST *e = pG->Em_list; e < pG->Em_list + 256; e++) {
         n += (e->be_flag & 2) != 0;
     }
-    glue_log("pad: shot %u mode %d country %d level %d point %d life %d money %d, %d alive, %d set\n", read_no, pG->game_mode,
-             pG->game_country, pG->Game_level, (int)pG->point, pG->pl_life, (int)pG->peseta, SceCountEmAlive(0x10, 0x20), n);
+    glue_log("pad: shot %u mode %d country %d level %d point %d life %d money %d, %d alive, %d set\n", read_no,
+             pG->game_mode, pG->game_country, pG->Game_level, (int)pG->point, pG->pl_life, (int)pG->peseta,
+             SceCountEmAlive(0x10, 0x20), n);
 }
 extern "C" void re4_test_room(unsigned room, float x, float y, float z, float ry, unsigned rsf)
 {
