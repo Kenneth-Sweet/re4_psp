@@ -743,7 +743,7 @@ void cCard::loadMain()
         }
         break;
     case 5:
-        cardMesSet(MES_SAVE_DONE, 0, 0);
+        cardMesSet(MES_LOAD_DONE, 0, 0);   // as the PS2 (107474); the decomp had MES_SAVE_DONE
         memcpy(SD->p8, buf + SAVE_GAME, SAVE_GAME_SIZE);
         memcpy(SD->pC, buf + SAVE_DATA2, SAVE_DATA2_SIZE);
         memcpy(SD->p10, buf + SAVE_ROOM, RoomData.getSaveDataSize());
