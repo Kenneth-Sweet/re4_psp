@@ -36,16 +36,23 @@ typedef struct {
 
 static struct {
     SceUID fd, th;
-    u32 w, h, n, tsz; /* texels per row, rows, pictures, bytes per picture */
-    u8 *ring[NRING];  /* decoded pictures, 16-bit 565 */
-    u8 *packs, *work; /* the packet ring, the decoder's memory */
-    u32 packs_left;   /* 2 KB packs not read yet */
+    u32 w, h, n, tsz;      /* texels per row, rows, pictures, bytes per picture */
+    u8 *ring[NRING];       /* decoded pictures, 16-bit 565 */
+    u8 *ring_packs, *work; /* the packet ring, the decoder's memory */
+    u32 packs_left;        /* 2 KB packs not read yet */
     volatile int decoded, shown, quit, done;
     volatile int step, result, put, avail; /* decoder: the call it is in (0 between pictures), last results (log) */
     int open, audio, paused, late, ticks;  /* late: ticks whose due picture was not decoded yet */
     int stall, stall_at;                   /* ticks since the decoder's last picture, that picture */
     u32 t0, tpause;
     char sound[160]; /* the .vgs, started with the first picture; "" after that */
+    char path[160];
+    u32 packs, group_count;
+    struct {
+        u32 pack, picture;
+    } groups[64];    /* the last groups of pictures read: decoding can start at each (tools/pmf.py) */
+    int first, from; /* the decoder starts at picture `first` and shows nothing before `from` (after sleep) */
+    int held;        /* the movie stands until the decoder is there again */
 } movie;
 static TexObj tob __attribute__((aligned(16)));
 static int mov_lost;    /* a decoder thread never came back: no more movies until a restart */
@@ -75,6 +82,16 @@ static SceInt32 pmf_read(ScePVoid data, SceInt32 packs, ScePVoid arg)
         movie.packs_left = n > 0 ? n : 0; /* what is there still plays */
     }
     n = n > 0 ? n : 0;
+    for (int i = 0; i < n; i++) {
+        const u8 *p = (const u8 *)data + i * PMF_PACK + 14;
+        if (p[2] == 1 && p[3] == 0xBB) { /* system header, the group's record, then the video packet with its time */
+            const u8 *t = p + 18 + 6 + (p[22] << 8 | p[23]) + 9;
+            u32 time = (t[0] >> 1 & 7) << 30 | t[1] << 22 | (t[2] >> 1) << 15 | t[3] << 7 | t[4] >> 1;
+            u32 g = movie.group_count++ % 64;
+            movie.groups[g].pack = movie.packs - movie.packs_left + i;
+            movie.groups[g].picture = (time - 90000) / 3003;
+        }
+    }
     movie.packs_left -= n;
     return n;
 }
@@ -82,7 +99,7 @@ static SceInt32 pmf_read(ScePVoid data, SceInt32 packs, ScePVoid arg)
 static void pmf_decode(SceMpeg *mpeg, SceMpegStream *stream)
 {
     u32 busy = 0, busy_max = 0;
-    int k = 0;
+    int k = movie.first;
     while (!movie.quit) {
         int avail = sceMpegRingbufferAvailableSize(&pmf_ring.r), put = 0;
         if (avail >= 32 && movie.packs_left) {
@@ -93,14 +110,15 @@ static void pmf_decode(SceMpeg *mpeg, SceMpegStream *stream)
         movie.avail = avail;
         movie.step = 0;
         /* slot k % 4 held picture k - 4: the GE may read shown and shown - 1 */
-        if (k > movie.shown + 2) {
+        int to = k < movie.from ? movie.from : k;
+        if (to > movie.shown + 2) {
             sceKernelDelayThread(2000);
             continue;
         }
         SceInt32 unk = 0, got = 0;
         movie.step = 2;
         int r = sceMpegGetAvcAu(mpeg, stream, &pmf_au.au, &unk);
-        void *picture = movie.ring[k % NRING];
+        void *picture = movie.ring[to % NRING];
         movie.result = r;
         movie.step = 3;
         u32 t0 = sceKernelGetSystemTimeLow();
@@ -124,10 +142,14 @@ static void pmf_decode(SceMpeg *mpeg, SceMpegStream *stream)
             u32 dt = sceKernelGetSystemTimeLow() - t0;
             busy += dt;
             busy_max = dt > busy_max ? dt : busy_max;
-            movie.decoded = k++;
+            if (k >= movie.from) {
+                movie.decoded = k;
+            }
+            k++;
         }
     }
-    glue_log("mov: pmf: %d pictures, decode mean %u us, max %u us\n", k, k ? busy / k : 0, busy_max);
+    int count = k - movie.first;
+    glue_log("mov: pmf: %d pictures, decode mean %u us, max %u us\n", count, count ? busy / count : 0, busy_max);
 }
 
 static void pmf_play(void)
@@ -151,10 +173,12 @@ static void pmf_play(void)
     SceMpegAvcMode mode = {-1, 0}; /* 0 = 16-bit 565 */
     int size = sceMpegRingbufferQueryMemSize(PMF_PACKS);
     int init = sceMpegInit(), need = init < 0 ? 0 : sceMpegQueryMemSize(0), made = -1;
-    movie.packs = memalign(64, size);
-    movie.work = need > 0 ? memalign(64, need) : 0;
-    if (movie.packs && movie.work &&
-        sceMpegRingbufferConstruct(&pmf_ring.r, PMF_PACKS, movie.packs, size, pmf_read, 0) >= 0) {
+    if (!movie.ring_packs) { /* after sleep they are there */
+        movie.ring_packs = memalign(64, size);
+        movie.work = need > 0 ? memalign(64, need) : 0;
+    }
+    if (movie.ring_packs && movie.work &&
+        sceMpegRingbufferConstruct(&pmf_ring.r, PMF_PACKS, movie.ring_packs, size, pmf_read, 0) >= 0) {
         made = sceMpegCreate(&mpeg, movie.work, need, &pmf_ring.r, 512, 0, 0);
     }
     glue_log("mov: pmf: init %08x, memory %d KB + %d KB, create %08x, ready after %u ms\n", init, size >> 10,
@@ -192,6 +216,7 @@ static int dec_thread(SceSize a, void *argp)
 }
 
 void re4_mov_close(void);
+void re4_mov_pause(int on);
 
 static void movie_path(char *p, int n, const char *fname, const char *ext)
 {
@@ -218,6 +243,7 @@ static void movie_path(char *p, int n, const char *fname, const char *ext)
     snprintf(p, n, "%sdisc/movie/%s.%s", glue_root, sub[0] ? sub : base, ext);
 }
 
+int glue_movie_open(void) { return movie.open; }
 /* sofdec.cpp initWork: is the converted movie there? */
 int re4_mov_exists(const char *fname)
 {
@@ -244,7 +270,8 @@ static int pmf_open(const char *path)
     }
     movie.w = 512;
     movie.h = 272;
-    movie.packs_left = be32(hd + 0xC) / PMF_PACK;
+    movie.packs = movie.packs_left = be32(hd + 0xC) / PMF_PACK;
+    snprintf(movie.path, sizeof movie.path, "%s", path);
     movie.n = (be32(hd + 0x5C) - be32(hd + 0x56)) / 3003; /* last - first time stamp, 90 kHz */
     movie.tsz = movie.w * movie.h * 2;
     for (int i = 0; i < NRING; i++) {
@@ -303,11 +330,78 @@ void re4_mov_wait(int picture)
     }
 }
 
+/* sleep.c: the decoder ends (its state is on the ME, which sleep resets) and the file is closed. 0 = it does not end */
+int glue_movie_hold(void)
+{
+    if (!movie.open || movie.th < 0) {
+        return 1;
+    }
+    if (!movie.paused) {
+        re4_mov_pause(1);
+        movie.held = 1;
+    }
+    movie.quit |= 1;
+    SceUInt wait = 2000000;
+    if (sceKernelWaitThreadEnd(movie.th, &wait) < 0) {
+        glue_log("mov: the decoder does not end for sleep (step %d)\n", movie.step);
+        mov_lost = 1;
+        if (movie.held) {
+            re4_mov_pause(0);
+        }
+        return 0;
+    }
+    sceKernelDeleteThread(movie.th);
+    movie.th = -1;
+    sceIoClose(movie.fd);
+    movie.fd = -1;
+    return 1;
+}
+/* and starts again: at the last group of pictures that has the next one wanted, unseen up to that one */
+void glue_movie_release(void)
+{
+    if (!movie.open || movie.th >= 0) {
+        return;
+    }
+    if ((movie.quit & 2) || movie.decoded >= (int)movie.n - 1) { /* it was through already */
+        movie.done = 1;
+        return;
+    }
+    /* never more than 2 pictures ahead: the slot must be free while the movie stands */
+    movie.from = movie.decoded + 1 < movie.shown + 2 ? movie.decoded + 1 : movie.shown + 2;
+    movie.decoded = movie.from - 1;
+    u32 pack = 0, picture = 0;
+    for (u32 i = movie.group_count > 64 ? movie.group_count - 64 : 0; i < movie.group_count; i++) {
+        if ((int)movie.groups[i % 64].picture <= movie.from) {
+            pack = movie.groups[i % 64].pack;
+            picture = movie.groups[i % 64].picture;
+        }
+    }
+    movie.first = (int)picture;
+    movie.packs_left = movie.packs - pack;
+    movie.group_count = 0;
+    movie.quit = movie.done = movie.stall = 0;
+    movie.fd = sceIoOpen(movie.path, PSP_O_RDONLY, 0);
+    if (movie.fd >= 0) {
+        sceIoLseek32(movie.fd, (int)((pack + 1) * PMF_PACK), PSP_SEEK_SET);
+        movie.th = sceKernelCreateThread("re4_mov", dec_thread, 0x19, 32 * 1024, PSP_THREAD_ATTR_USER, 0);
+    }
+    glue_log("mov: on after sleep at picture %d, decoding from %u (pack %u of %u), file %08x\n", movie.from,
+             (unsigned)picture, (unsigned)pack, (unsigned)movie.packs, (unsigned)movie.fd);
+    if (movie.th < 0) {
+        movie.done = 1; /* re4_mov_tick ends the movie */
+        return;
+    }
+    sceKernelStartThread(movie.th, 0, 0);
+}
+
 /* one game frame: 1 while playing, 0 at the end (or when nothing is open) */
 int re4_mov_tick(void)
 {
     if (!movie.open) {
         return 0;
+    }
+    if (movie.held && (movie.decoded >= movie.from || movie.done)) {
+        re4_mov_pause(0);
     }
     if (!movie.audio && movie.sound[0]) { /* the sound starts with the first picture */
         if (movie.decoded < 0) {
@@ -410,6 +504,7 @@ void re4_mov_pause(int on)
     if (!movie.open) {
         return;
     }
+    movie.held = 0;
     movie.paused = on;
     if (movie.audio) {
         mus_movie_pause(on);
@@ -445,7 +540,7 @@ void re4_mov_close(void)
     if (movie.fd > 0) {
         sceIoClose(movie.fd); /* 0: the static start state, not a file */
     }
-    free(movie.packs);
+    free(movie.ring_packs);
     free(movie.work);
     for (int i = 0; i < NRING; i++) {
         free(movie.ring[i]);

@@ -100,6 +100,23 @@ static int read_data(const Index *x, u32 offset, void *to, u32 size)
     }
     return 0;
 }
+/* sleep.c: nothing is read in between, and no file is open */
+void ge_store_hold(void)
+{
+    if (pak_sema >= 0) {
+        lock(pak_sema);
+    }
+    if (pak_file >= 0) {
+        sceIoClose(pak_file);
+        pak_file = -1; /* read_data opens it again */
+    }
+}
+void ge_store_release(void)
+{
+    if (pak_sema >= 0) {
+        unlock(pak_sema);
+    }
+}
 /* 1 loaded, 0 not now, -1 no index or an unusable one */
 static int index_load(Index *x)
 {

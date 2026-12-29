@@ -493,15 +493,19 @@ static int pump_raw(Mus *m)
     return done;
 }
 
+static void vgs_path(const Mus *m, char *p, u32 size)
+{
+    if (m->slot == MOV) {
+        snprintf(p, size, "%s", mov_path);
+    } else {
+        snprintf(p, size, "%sdisc/bgm/bio4%s_s%03d.vgs", glue_root, m->blk ? "evt" : "bgm", m->str_no);
+    }
+}
 static int open_vgs(Mus *m)
 {
     char p[160];
     u8 h[64];
-    if (m->slot == MOV) {
-        snprintf(p, sizeof p, "%s", mov_path);
-    } else {
-        snprintf(p, sizeof p, "%sdisc/bgm/bio4%s_s%03d.vgs", glue_root, m->blk ? "evt" : "bgm", m->str_no);
-    }
+    vgs_path(m, p, sizeof p);
     SceUID fd = sceIoOpen(p, PSP_O_RDONLY, 0);
     if (fd < 0) {
         return 0;
@@ -713,11 +717,49 @@ static int pump_raw_ring(Mus *m)
     return done;
 }
 
+/* sleep.c: the streams' files are closed (every read seeks first, so a new handle goes on where the old one was) */
+static volatile int pause_wanted, paused;
+static void pause_here(void)
+{
+    char p[160];
+    for (int i = 0; i < NP; i++) {
+        if (players[i].fd >= 0) {
+            sceIoClose(players[i].fd);
+        }
+    }
+    paused = 1;
+    while (pause_wanted) {
+        sceKernelDelayThread(2000);
+    }
+    for (int i = 0; i < NP; i++) {
+        if (players[i].fd >= 0) {
+            vgs_path(&players[i], p, sizeof p);
+            players[i].fd = sceIoOpen(p, PSP_O_RDONLY, 0);
+            glue_log("mus: open again %s %08x\n", p, (unsigned)players[i].fd);
+        }
+    }
+    paused = 0;
+}
+int mus_pause(int on)
+{
+    if (!run) {
+        return 1;
+    }
+    pause_wanted = on;
+    for (int i = 0; i < 1000 && paused != on; i++) {
+        kick();
+        sceKernelDelayThread(1000);
+    }
+    return paused == on;
+}
 static int dec_thread(SceSize a, void *argp)
 {
     (void)a;
     (void)argp;
     while (run) {
+        if (pause_wanted) {
+            pause_here();
+        }
         int worked = 0;
         for (int i = 0; i < NP; i++) {
             Mus *m = &players[i];

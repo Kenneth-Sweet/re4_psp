@@ -75,6 +75,10 @@ void ge_store_file_read(u32 file);
 void ge_store_room_change(void);
 void ge_store_out_of_memory(void);
 int ge_store_find(u32 k1, u32 k2, void **out, u32 *size);
+/* sleep.c */
+extern volatile int glue_away; /* the game is packed up: no file may be opened */
+int glue_sleep_due(void);
+void glue_sleep_step(void);
 extern int glue_ge_try_again;
 void sceKernelDcacheWritebackAll(void);
 void sceKernelDcacheWritebackRange(const void *p, unsigned int n);

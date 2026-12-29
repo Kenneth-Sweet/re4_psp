@@ -327,6 +327,11 @@ void glue_log_flush(void)
     }
     glue_defer_suspend_begin();
     sceKernelWaitSema(busy, 1, 0);
+    if (glue_away) { /* the lines wait until the card is there again */
+        sceKernelSignalSema(busy, 1);
+        glue_defer_suspend_end();
+        return;
+    }
     glue_stress();
     int st = sceKernelCpuSuspendIntr();
     int n = log_length, lost = log_lost;

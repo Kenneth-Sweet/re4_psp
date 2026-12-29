@@ -59,6 +59,8 @@ they cannot be compiled alone. Separate `.c` files would cost speed: the compile
 
 **Sound and movies**: `snd.c` (effects, mixer), `mus.c` (streamed music), `mov.c` (movies).
 
+**Sleep**: `sleep.c` (packs the game up when the power switch is used, and back).
+
 **Measuring**: `fnprof.c` (time per function), `sccount.c` (system calls), `frame_stats.h` (frame times), `gx/profiler.inl`.
 
 ## One frame

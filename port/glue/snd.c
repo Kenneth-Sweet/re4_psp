@@ -75,7 +75,7 @@ static Voice voices[NV];
 static u8 *retired_tmp[NV];
 static void (*frame_cb)(void);
 static SceLwMutexWorkarea sound_mutex;
-static volatile int sound_running;
+static volatile int sound_running, pause_wanted, paused;
 static u32 stat_key_on, stat_ended, stat_callbacks, stat_no_free_voice, stat_unmapped, stat_copied, stat_acquired,
     stat_on_requests;
 
@@ -620,6 +620,11 @@ static int snd_thread(SceSize a, void *p)
         return 0;
     }
     while (sound_running) {
+        while (pause_wanted) {
+            paused = 1;
+            sceKernelDelayThread(2000);
+        }
+        paused = 0;
         if (mixer_request) { /* between two rounds: nobody mixes now */
             if (mixer_request == 2 && own_mixer == 1) {
                 sceKernelDcacheInvalidateRange(VS, sizeof VS); /* the ME wrote it back */
@@ -759,6 +764,18 @@ static int snd_thread(SceSize a, void *p)
     return 0;
 }
 
+/* sleep.c: 1 = no more mixing (it reads the volatile memory). 0 = the thread did not answer */
+int snd_pause(int on)
+{
+    if (!sound_running) {
+        return 1;
+    }
+    pause_wanted = on;
+    for (int i = 0; i < 300 && paused != on; i++) {
+        sceKernelDelayThread(1000);
+    }
+    return paused == on;
+}
 /* me.c, when the ME changes its owner: who mixes from now on. 0 = the sound thread did not answer */
 int snd_mix_on_me(int on)
 {

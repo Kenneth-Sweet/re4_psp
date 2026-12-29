@@ -102,7 +102,17 @@ static int file_read(SceUID f, int i, void *to, u32 off, u32 len)
 {
     return sceIoLseek32(f, fat[i] + off, PSP_SEEK_SET) == (int)(fat[i] + off) && sceIoRead(f, to, len) == (int)len;
 }
-static int file_read_open(int i, void *to, u32 off, u32 len)
+/* sleep.c packs the game up only while no save file is in use, and none is opened before it is back */
+static volatile int card_busy;
+int card_writing(void) { return card_busy; }
+static void card_begin(void)
+{
+    for (card_busy = 1; glue_away; card_busy = 1) {
+        card_busy = 0;
+        sceKernelDelayThread(2000);
+    }
+}
+static int file_read_open_now(int i, void *to, u32 off, u32 len)
 {
     char p[160];
     save_path(p, sizeof p, "save.bin");
@@ -114,6 +124,13 @@ static int file_read_open(int i, void *to, u32 off, u32 len)
     if (!ok) {
         glue_log("card: file %d not read (%u at %u)\n", i, (unsigned)len, (unsigned)off);
     }
+    return ok;
+}
+static int file_read_open(int i, void *to, u32 off, u32 len)
+{
+    card_begin();
+    int ok = file_read_open_now(i, to, off, len);
+    card_busy = 0;
     return ok;
 }
 
@@ -177,11 +194,13 @@ static int card_write(void)
  * game had already shown "save failed": try again before saying so. */
 static int card_flush(void)
 {
+    card_begin();
     int r = card_write();
     for (int i = 0; r != OK && i < 5; i++) {
         sceKernelDelayThread(200 * 1000);
         r = card_write();
     }
+    card_busy = 0;
     return r;
 }
 

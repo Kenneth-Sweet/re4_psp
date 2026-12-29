@@ -33,7 +33,7 @@ static int vi_thread(SceSize a, void *p)
         { /* watchdog: 8 s without a presented frame -> dump the threads once (hangs on the device) */
             extern u32 glue_frames_presented;
             void glue_thread_dump(void);
-            if (glue_frames_presented != seen) {
+            if (glue_frames_presented != seen || glue_away) {
                 seen = glue_frames_presented;
                 still = 0;
             } else if (++still == 480) {
@@ -490,7 +490,27 @@ void PADControlMotor(s32 chan, u32 cmd)
  * so the address space is the full 16 MB; it is backed by 64 KB pages taken on the first write that is not all zeros
  * (reads of a page never written give zeros). Pages of 1 MB held 8 MB for 4.1 MB of data: with the inventory, a file or
  * the radio open a PSP had no memory left for a thread's stack (OSCreateThread: 80020190, 2026-12-23). */
-static int vol_held;
+static int vol_held, vol_size;
+static void *vol_block;
+/* sleep.c: what the partition holds must be saved before it is given back */
+void *glue_volatile_block(int *size)
+{
+    *size = vol_held ? vol_size : 0;
+    return vol_block;
+}
+int glue_volatile_take(void)
+{
+    void *p = 0;
+    int size = 0;
+    if (sceKernelVolatileMemTryLock(0, &p, &size) != 0) {
+        return 0;
+    }
+    if (p != vol_block || size != vol_size) {
+        glue_fatal("volatile memory moved: %p %d\n", p, size);
+    }
+    scePowerLock(0);
+    return vol_held = 1;
+}
 /* at exit: give the volatile partition and the power lock back (psp_main.c exit callback) */
 void glue_volatile_release(void)
 {
@@ -570,6 +590,8 @@ static u8 *aram_new_page(void)
         glue_log("ARAM: volatile memory lock %08x: %p, %d KB; power lock %08x\n", (unsigned)r, p, sz >> 10,
                  (unsigned)pl);
         vol_held = r == 0;
+        vol_block = p;
+        vol_size = sz;
     }
     if (left < (int)ARAM_PAGE) {
         const char *from = "partition";

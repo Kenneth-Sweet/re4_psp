@@ -152,6 +152,10 @@ static void frame_begin(void)
         ge_idle_gap_count++;
     }
     swap_now();
+    if (glue_sleep_due()) {
+        ge_wait(-1, "sleep");
+        glue_sleep_step();
+    }
     gu_init();
     frame_open = 1;
     current_list ^= 1;

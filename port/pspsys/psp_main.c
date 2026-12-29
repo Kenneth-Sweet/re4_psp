@@ -59,11 +59,20 @@ static int exit_cb(int a, int b, void *c)
     re4_exit("HOME menu");
     return 0;
 }
+void glue_power_event(int info); /* port/glue/sleep.c */
+static int power_cb(int count, int info, void *c)
+{
+    (void)c;
+    (void)count;
+    glue_power_event(info);
+    return 0;
+}
 static int cb_thread(SceSize args, void *argp)
 {
     (void)args;
     (void)argp;
     sceKernelRegisterExitCallback(sceKernelCreateCallback("re4_exit", exit_cb, 0));
+    scePowerRegisterCallback(-1, sceKernelCreateCallback("re4_power", power_cb, 0));
     sceKernelSleepThreadCB();
     return 0;
 }

@@ -593,6 +593,24 @@ static SceUID converted_fd(u32 e)
     }
     return f;
 }
+static void fd_drop(SceUID f)
+{
+    for (int i = 0; i < NFD; i++) {
+        if (f > 0 && fd_cache[i].fd == f) {
+            sceIoClose(f);
+            fd_cache[i].fd = 0;
+        }
+    }
+}
+/* sleep.c: nothing is read in between, and no file is open */
+void dvd_files_hold(void)
+{
+    fd_lock();
+    for (int i = 0; i < NFD; i++) {
+        fd_drop(fd_cache[i].fd);
+    }
+}
+void dvd_files_release(void) { fd_unlock(); }
 static u32 converted_size(u32 e)
 {
     if (indexed_size && indexed_size[e]) {
@@ -629,21 +647,27 @@ static int read_entry(u32 start, void *dst, u32 len, u32 off)
     ge_store_file_read(e);
     int r;
     if (f >= 0) {
-        if (sceIoLseek(f, (SceOff)off, PSP_SEEK_SET) < 0) {
-            r = -1;
-        } else {
-            u32 got = 0;
-            while (got < len) {
-                int n = sceIoRead(f, (u8 *)dst + got, len - got);
-                if (n <= 0) {
-                    break;
-                }
+        u32 got = 0;
+        int n = -1;
+        for (int tries = 0; tries < 3 && n < 0; tries++) { /* a card hiccup, or the PSP slept: open it again */
+            if (tries) {
+                fd_drop(f);
+                f = converted_fd(e);
+            }
+            if (f < 0 || sceIoLseek(f, (SceOff)(off + got), PSP_SEEK_SET) < 0) {
+                continue;
+            }
+            n = 0;
+            while (got < len && (n = sceIoRead(f, (u8 *)dst + got, len - got)) > 0) {
                 got += (u32)n;
             }
+        }
+        if (n < 0) {
+            glue_log("dvd: read of %s failed %08x\n", names[e], (unsigned)n);
+            r = -1;
+        } else {
             /* past the end: the disc would give the next bytes */
-            if (got < len) {
-                memset((u8 *)dst + got, 0, len - got);
-            }
+            memset((u8 *)dst + got, 0, len - got);
             r = (int)len;
         }
     } else {
