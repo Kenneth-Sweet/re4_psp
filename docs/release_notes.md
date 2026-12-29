@@ -4,7 +4,11 @@ Sleep mode comes first, then the fixes of 28 December for the latest tester repo
 
 ## How to update
 
-**From the version of 28 December:** copy the new `PSP/GAME/RE4PSP` over the old one. You do not need to convert your disc again.
+**From the version of 28 December:** the converted files have not changed.
+
+1. Unpack the new zip. Move the `build` folder of your 28 December release into it.
+2. Run `./build.sh "/path/to/your disc.iso"`, as in the [README](https://github.com/bruder-grimm/re4_psp#readme). It converts nothing again.
+3. Copy `build/psp/PSP` to the memory stick, over the old one.
 
 **From an older version:**
 
