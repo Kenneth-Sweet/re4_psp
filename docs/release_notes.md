@@ -1,8 +1,12 @@
 # What is new
 
-The fixes for the latest tester report come first, then the hotfixes of 26 and 25 December, then everything since 23 December.
+Sleep mode comes first, then the fixes of 28 December for the latest tester report, the hotfixes of 26 and 25 December, and everything since 23 December.
 
 ## How to update
+
+**From the version of 28 December:** copy the new `PSP/GAME/RE4PSP` over the old one. You do not need to convert your disc again.
+
+**From an older version:**
 
 - **Do not delete the old `PSP/GAME/RE4PSP` folder this time: your save is in it.** Copy the new version over it, start the game and open Load Game once.
   The save then moves to `PSP/SAVEDATA/RE4PSPORT0000`. From then on you can delete and replace the game's folder.
@@ -14,6 +18,15 @@ The fixes for the latest tester report come first, then the hotfixes of 26 and 2
   showing an empty scene.
 
 ## New in this version
+
+- **Sleep:** the power switch works while you play, also during movies. The screen goes black at once; the PSP sleeps about 3.5 seconds later,
+  after the game has put 8 MB on the memory stick. Without that much free space the game goes on instead.
+- **After loading a save** the game says "Load Successful." instead of "Save Successful."
+- **A short read error on the memory stick** no longer stops a loading file: the game tries again.
+
+Sleep was tested on a real PSP from its menu, while playing and during a movie.
+
+## New on 28 December
 
 - **The oncoming truck (r30f)** can be stopped: shoot it before it hits you. Four pistol shots are enough, as on the PS2. Before, the port was much less forgiving here.
 - **"You are dead" with a black screen:** the Continue menu was there but could not be seen. It shows now, in every room.
@@ -39,8 +52,6 @@ The fixes for the latest tester report come first, then the hotfixes of 26 and 2
 
 Tested in the PPSSPP emulator and on a real PSP, room by room. Only in the emulator: the farm's shelves, the close look
 at items and the reinforcements at r11b. Not played: the castle lever (r204) and r21a on Easy. For the tests of the rides, Leon could not die.
-
-**Known:** the power switch does nothing while the game runs. Leave the game with the HOME button first.
 
 ## New on 26 December
 

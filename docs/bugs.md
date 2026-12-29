@@ -87,8 +87,11 @@ Ganados 29.6 (2 %), r103 29.8 (1 %), r107 29.9 (0.5 %), r208 with enemies 29.0 (
   Seen on the PSP. After any death or 2D screen with a wide camera, the Continue menu was there but invisible (2D layer in front of the near plane); fixed for all screens, seen on the PSP.
 - Room scripts compared with the PS2's (`port/tools/checks/flags.py`, `spawns.py`, 2026-12-28): missing flags in r20d, r21b, r11b; missing or extra enemies in r11b, r204, r405, r406;
   the lamps of r301 and r406 could not be shot. Fixed. The lever of r204 and r21a on Easy were not played.
+- "Save Successful" after loading (user, 2026-12-29): the decomp asked for the wrong message (12). The PS2 asks for 14, "Load Successful.". Fixed.
 - r11c, the siege with Luis: 9 enemies at once; the PS2 has 5 at most, in two groups. Open.
-- The power switch does nothing while the game runs: the game holds memory that sleep would lose, so it blocks sleep. Leave the game with HOME. Open.
+- The power switch did nothing while the game ran (user, 2026-12-28): the game holds memory that sleep would lose, so it blocked sleep. Now that memory goes to the
+  memory card first (8 MB, about 3.5 s), and a movie goes on at the same picture. Fixed 2026-12-29, real sleep in play and during a movie tested by the user on the PSP.
+  Started through PSPLink, the game freezes after waking (2 of 2); from the PSP's menu it does not.
 - r10f cable car (positions read from the stack), r30f Ashley jittering, r209, r320, boulders (pieces of the collision had the GameCube's numbers), tester and
   user, 2026-12-26. Fixed; both cable car
   directions and the whole r30f ride to r315 pass in PPSSPP and on the PSP (2026-12-26).

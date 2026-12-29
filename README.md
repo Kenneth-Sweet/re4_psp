@@ -122,7 +122,7 @@ All of them: [docs/bugs.md](docs/bugs.md). The ones you will notice:
   30, lake merchant's cave 20 to 23.
 - **Picture:** enemies' textures have half the PS2's size; single rooms have wrong or missing pieces.
 - **Sound:** an effect can keep playing after its cause is gone.
-- **Battery:** the PSP runs at 333 MHz, so it empties faster than in other games. Sleep mode while playing is untested.
+- **Battery:** the PSP runs at 333 MHz, so it empties faster than in other games. The power switch puts it to sleep, also during movies; that needs 8 MB free on the memory stick.
 
 ## Report a problem
 
